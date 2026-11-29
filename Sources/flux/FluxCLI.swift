@@ -14,7 +14,8 @@ struct FluxCLI: ParsableCommand {
             ClipCommand.self,
             PowerCommand.self,
             NetCommand.self,
-            UpdateCommand.self
+            UpdateCommand.self,
+            OpenCommand.self, MenuBarCommand.self, AutostartCommand.self
         ]
     )
 }
@@ -33,7 +34,7 @@ struct ClipCommand: ParsableCommand {
             ClipCopyCommand.self,
             ClipPasteCommand.self,
             ClipClearCommand.self,
-            ClipStatsCommand.self
+            ClipStatsCommand.self, ClipPruneCommand.self
         ],
         defaultSubcommand: ClipListCommand.self
     )
@@ -57,7 +58,8 @@ struct ClipListCommand: ParsableCommand {
     func run() throws {
         let db = DatabaseManager.shared
         let query = search ?? ""
-        let clips = try db.queryClips(searchQuery: query, limit: limit, pinnedOnly: pinned)
+        guard (1...10_000).contains(limit) else { throw ValidationError("Limit must be between 1 and 10000.") }
+        let clips = try db.listClips(ClipQuery(pinned: pinned, search: query), limit: limit)
 
         if json {
             let encoder = JSONEncoder()
@@ -490,7 +492,10 @@ struct NetCommand: ParsableCommand {
         abstract: "Kernel-level network throughput monitoring and bandwidth accounting",
         subcommands: [
             NetStatsCommand.self,
-            NetLiveCommand.self
+            NetLiveCommand.self,
+            NetEnableCommand.self,
+            NetDisableCommand.self,
+            NetStatusCommand.self
         ],
         defaultSubcommand: NetStatsCommand.self
     )
@@ -653,4 +658,55 @@ func waitFor<T>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
     } catch let error as UpdateError {
         throw CLIError(error.localizedDescription)
     }
+}
+
+struct OpenCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "open", abstract: "Open FluxBar Control Center", aliases: ["ui"])
+    func run() throws { print(try AppCommandBridge.send("open")) }
+}
+struct MenuBarCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "menubar", abstract: "Show, hide or inspect FluxBar's menu bar items")
+    @Argument var action: String = "status"
+    func run() throws {
+        guard ["show", "hide", "status"].contains(action) else { throw ValidationError("Use show, hide or status.") }
+        print(try AppCommandBridge.send("menubar", value: action))
+    }
+}
+struct AutostartCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "autostart", abstract: "Manage the app's native login item (on, off, status, fallback)")
+    @Argument var action: String = "status"
+    func run() throws {
+        guard ["on", "off", "status", "fallback"].contains(action) else { throw ValidationError("Use on, off, status or fallback.") }
+        print(try AppCommandBridge.send("autostart", value: action))
+    }
+}
+struct ClipPruneCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "prune", abstract: "Delete unpinned clips matching a size threshold and optional type")
+    @Option(name: .long, help: "Delete clips strictly larger than this many decimal MB") var largerThan: Double
+    @Option(name: .long, help: "text, link, code, color, image or file") var type: String?
+    @Flag(name: .long, help: "Report how many clips match without deleting") var dryRun = false
+    func run() throws {
+        guard largerThan.isFinite, largerThan >= 0, largerThan * 1_000_000 < Double(Int64.max) else { throw ValidationError("Use a nonnegative finite MB threshold.") }
+        let clipType = type.flatMap(ClipType.init(rawValue:))
+        if type != nil && clipType == nil { throw ValidationError("Unknown clip type. Use text, link, code, color, image or file.") }
+        let db = DatabaseManager.shared
+        let selection = try db.selectClips(ClipQuery(type: clipType), largerThan: Int64(largerThan * 1_000_000))
+        if dryRun { print("\(selection.count) unpinned clips · \(ClipFormatting.bytes(selection.values.reduce(0, +))) match."); return }
+        let freed = try db.deleteClips(ids: Set(selection.keys))
+        AppCommandBridge.notifyDataChanged()
+        print("Deleted \(selection.count) unpinned clips · \(ClipFormatting.bytes(freed)). Pinned clips were preserved.")
+    }
+}
+
+struct NetEnableCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "enable", abstract: "Enable live network speed and show it in the menu bar")
+    func run() throws { print(try AppCommandBridge.send("network", value: "enable")) }
+}
+struct NetDisableCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "disable", abstract: "Pause monitoring; the configured menu bar item shows Off")
+    func run() throws { print(try AppCommandBridge.send("network", value: "disable")) }
+}
+struct NetStatusCommand: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "status", abstract: "Inspect the running app's live rates, interface and rendered menu bar item (JSON)")
+    func run() throws { print(try AppCommandBridge.send("network", value: "status")) }
 }

@@ -40,7 +40,7 @@ public final class ClipEncryptionManager: @unchecked Sendable {
     public init() {}
 
     /// The AES-256 key, created on first use. Nil when the Keychain refused access this session;
-    /// callers then store new payloads unencrypted instead of using a key that would orphan old ones.
+    /// new payload capture fails instead of writing plaintext or orphaning old encrypted data.
     public var symmetricKey: SymmetricKey? {
         lock.lock()
         defer { lock.unlock() }

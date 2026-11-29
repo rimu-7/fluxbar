@@ -90,7 +90,10 @@ if [ "$UNINSTALL" = 1 ]; then
       if [ -L "$d/$c" ] && [[ "$(readlink "$d/$c")" == *FluxBar.app* ]]; then rm -f "$d/$c"; fi
     done
   done
-  rm -f "$HOME/Library/LaunchAgents/com.fluxbar.FluxBar.plist"
+  for LABEL in com.fluxbar.FluxBar com.rimu.fluxbar com.notchkit.NotchKit com.clipsuite.ClipBar; do
+    launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+    rm -f "$HOME/Library/LaunchAgents/$LABEL.plist"
+  done
   if [ "$PURGE" = 1 ]; then
     info "Deleting clipboard history and settings"
     rm -rf "$HOME/Library/Application Support/FluxBar" "$HOME/Library/Application Support/ClipSuite"
@@ -134,13 +137,25 @@ quit_running_app
 
 APP="$APP_DIR/FluxBar.app"
 info "Installing to $APP"
-rm -rf "$APP"
-ditto "$TMP/unpacked/FluxBar.app" "$APP"
+STAGED="$APP_DIR/.FluxBar-staged-$$.app"
+BACKUP="$APP_DIR/.FluxBar-previous-$$.app"
+ditto "$TMP/unpacked/FluxBar.app" "$STAGED" || die "Could not stage FluxBar; existing installation is unchanged."
+if [ -e "$APP" ]; then mv "$APP" "$BACKUP" || { rm -rf "$STAGED"; die "Could not move the existing app aside."; }; fi
+if ! mv "$STAGED" "$APP"; then
+  [ ! -e "$BACKUP" ] || mv "$BACKUP" "$APP"
+  rm -rf "$STAGED"
+  die "Install failed; restored the previous app."
+fi
+rm -rf "$BACKUP"
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 
 info "Linking commands into $BIN_DIR"
 for c in flux clip; do
-  ln -sf "$APP/Contents/MacOS/$c" "$BIN_DIR/$c"
+  if [ -e "$BIN_DIR/$c" ] && [ ! -L "$BIN_DIR/$c" ]; then
+    warn "Keeping existing $BIN_DIR/$c. Move it aside to install the FluxBar symlink."
+  else
+    ln -sf "$APP/Contents/MacOS/$c" "$BIN_DIR/$c"
+  fi
 done
 
 # Remove copies left by `make install-cli` from older versions.
@@ -172,5 +187,9 @@ if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
 fi
 echo
 echo "Next steps:"
-echo "  flux power limit 80    # hold the battery at 80%"
-echo "  flux clip list         # recent clipboard history"
+echo "  flux open              # open the full Control Center"
+echo "  flux menubar status    # show/hide/status; hidden apps stay accessible"
+echo "  flux autostart status  # live macOS login-item state"
+echo "  flux clip stats        # clipboard counts and storage"
+echo "  flux clip prune --larger-than 5 --type image --dry-run"
+echo "  flux update --check    # check GitHub releases"

@@ -1,11 +1,12 @@
 import Foundation
 import Combine
 import SwiftUI
+import AppKit
 import ClipCore
 import GRDB
 
 public enum FilterMode: String, CaseIterable, Identifiable, Sendable {
-    case all = "All"
+    case all = "Recent"
     case pinned = "Pinned"
 
     public var id: String { rawValue }
@@ -19,6 +20,16 @@ public final class ClipBarViewModel: ObservableObject {
     @Published public var clips: [ClipListSummary] = []
     @Published public var searchQuery: String = ""
     @Published public var filterMode: FilterMode = .all
+    @Published public var typeFilter: ClipType?
+    @Published public var sizeFilter: ClipSizeFilter = .all
+    @Published public var selectionMode = false
+    @Published public var selectedClips: [Int64: Int64] = [:] {
+        didSet { selectedIDs = Set(selectedClips.keys); selectedBytes = selectedClips.values.reduce(0, +) }
+    }
+    @Published public private(set) var selectedIDs: Set<Int64> = []
+    @Published public private(set) var selectedBytes: Int64 = 0
+    @Published public var aggregates: [ClipAggregate] = []
+    @Published public var errorMessage: String?
     @Published public var selectedIndex: Int = 0
     @Published public var settings: AppSettings = .default
     @Published public var databaseStats: DatabaseStats?
@@ -36,6 +47,20 @@ public final class ClipBarViewModel: ObservableObject {
     private var searchDebounce: AnyCancellable?
     private var clipRecordedSub: AnyCancellable?
     private var isLoadingNextPage: Bool = false
+    private let queryQueue = DispatchQueue(label: "com.fluxbar.clipQueries", qos: .userInitiated)
+    private var generation = 0
+    private var selectionAnchor: Int?
+    private var controlVisible = false
+    public var query: ClipQuery {
+        ClipQuery(pinned: filterMode == .pinned, search: searchQuery, type: typeFilter,
+                  minimumBytes: sizeFilter.range.minimum, maximumBytes: sizeFilter.range.maximum)
+    }
+    public func tabCount(pinned: Bool) -> Int { aggregates.filter { $0.pinned == pinned }.reduce(0) { $0 + $1.count } }
+    public func typeCount(_ type: ClipType) -> Int { aggregates.filter { $0.pinned == (filterMode == .pinned) && $0.type == type.rawValue }.reduce(0) { $0 + $1.count } }
+    public func setControlVisible(_ value: Bool) {
+        controlVisible = value
+        if value { refreshClips() } else if !isPopoverVisible { releaseCachedSearchResults() }
+    }
 
     public init(
         databaseManager: DatabaseManager = .shared,
@@ -45,20 +70,15 @@ public final class ClipBarViewModel: ObservableObject {
         let service = pasteboardService ?? PasteboardService.shared
         self.pasteboardService = service
 
+        settings = (try? databaseManager.fetchSettings()) ?? .default
         setupObservations()
-        refreshClips()
-        refreshStats()
+        // Lists are loaded when the workspace opens, not in a menu-bar-only launch.
 
-        // Real-time notification hooks: only refresh UI if popover is actively visible
-        service.onClipRecorded = { [weak self] _ in
-            guard let self = self, self.isPopoverVisible else { return }
-            self.refreshClips()
-        }
-
+        // One refresh per capture notification, only while a surface is visible.
         clipRecordedSub = NotificationCenter.default.publisher(for: .clipSuiteDidRecordClip)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self = self, self.isPopoverVisible else { return }
+                guard let self = self, (self.isPopoverVisible || self.controlVisible) else { return }
                 self.refreshClips()
             }
     }
@@ -66,10 +86,10 @@ public final class ClipBarViewModel: ObservableObject {
     public func setPopoverVisible(_ visible: Bool) {
         self.isPopoverVisible = visible
         if visible {
-            refreshClips()
+            // The overview HUD owns a separate five-item query, not a hidden full list.
             refreshStats()
         } else {
-            releaseCachedSearchResults()
+            if !controlVisible { releaseCachedSearchResults() }
         }
     }
 
@@ -88,10 +108,11 @@ public final class ClipBarViewModel: ObservableObject {
         )
 
         // Debounce search input and refresh first page
-        searchDebounce = Publishers.CombineLatest($searchQuery, $filterMode)
+        searchDebounce = Publishers.CombineLatest4($searchQuery, $filterMode, $typeFilter, $sizeFilter)
             .dropFirst()
-            .debounce(for: .milliseconds(80), scheduler: RunLoop.main)
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] _ in
+                self?.selectedClips = [:]
                 self?.selectedIndex = 0
                 self?.refreshClips()
             }
@@ -100,85 +121,139 @@ public final class ClipBarViewModel: ObservableObject {
     // MARK: - Keyset Pagination (Page 1)
 
     public func refreshClips() {
-        let currentQuery = searchQuery
-        let pinnedOnly = (filterMode == .pinned)
-        do {
-            let items = try dbManager.fetchNextPage(
-                after: nil,
-                searchQuery: currentQuery,
-                pinnedOnly: pinnedOnly,
-                limit: 25
-            )
-            self.clips = items
-            self.hasMorePages = (items.count >= 25)
-            if self.selectedIndex >= items.count {
-                self.selectedIndex = max(0, items.count - 1)
+        generation += 1
+        let token = generation
+        let request = query
+        let db = dbManager
+        isLoadingNextPage = false
+        queryQueue.async { [weak self] in
+            do {
+                let items = try db.listClips(request, limit: 50)
+                let aggregates = try db.clipAggregates()
+                let stats = try db.getDatabaseStats(aggregates: aggregates)
+                Task { @MainActor [weak self] in
+                    guard let self, self.generation == token else { return }
+                    self.clips = items
+                    if self.aggregates != aggregates { self.aggregates = aggregates }
+                    if self.databaseStats != stats { self.databaseStats = stats }
+                    self.hasMorePages = items.count == 50
+                    self.selectedIndex = min(self.selectedIndex, max(0, items.count - 1))
+                }
+            } catch {
+                Task { @MainActor [weak self] in self?.errorMessage = error.localizedDescription }
             }
-            self.refreshStats()
-        } catch {
-            print("Failed to fetch first page of clips: \(error)")
         }
     }
 
-    // MARK: - Keyset Pagination (Subsequent Pages)
-
     public func fetchNextPageIfNeeded() {
-        guard isPopoverVisible, !isLoadingNextPage, hasMorePages,
-              let lastItem = clips.last else { return }
-
+        guard isPopoverVisible || controlVisible, !isLoadingNextPage, hasMorePages, let last = clips.last else { return }
         isLoadingNextPage = true
-        let currentQuery = searchQuery
-        let pinnedOnly = (filterMode == .pinned)
-
-        do {
-            let nextPage = try dbManager.fetchNextPage(
-                after: lastItem,
-                searchQuery: currentQuery,
-                pinnedOnly: pinnedOnly,
-                limit: 25
-            )
-            if nextPage.isEmpty {
-                self.hasMorePages = false
-            } else {
-                self.clips.append(contentsOf: nextPage)
-                self.hasMorePages = (nextPage.count >= 25)
+        let token = generation
+        let request = query
+        let db = dbManager
+        queryQueue.async { [weak self] in
+            do {
+                let items = try db.listClips(request, after: last, limit: 50)
+                Task { @MainActor [weak self] in
+                    guard let self, self.generation == token else { return }
+                    self.clips.append(contentsOf: items)
+                    self.hasMorePages = items.count == 50
+                    self.isLoadingNextPage = false
+                }
+            } catch {
+                Task { @MainActor [weak self] in self?.isLoadingNextPage = false; self?.errorMessage = error.localizedDescription }
             }
-        } catch {
-            print("Failed to fetch next page of clips: \(error)")
         }
-        isLoadingNextPage = false
+    }
+
+    public func click(_ item: ClipListSummary, index: Int, modifiers: NSEvent.ModifierFlags) {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        if modifiers.contains(.shift), let anchor = selectionAnchor {
+            var selection = selectedClips
+            for clip in clips[min(anchor, index)...max(anchor, index)] { selection[clip.stableId] = clip.byteSize }
+            selectedClips = selection
+        } else if selectionMode || modifiers.contains(.command) {
+            if selectedClips.removeValue(forKey: item.stableId) == nil { selectedClips[item.stableId] = item.byteSize }
+            selectionAnchor = index
+        } else { copyClip(item); selectionAnchor = index }
+        selectedIndex = index
+    }
+    public func selectMatching(type: ClipType? = nil, largerThan: Int64? = nil, largest: Int? = nil) {
+        var request = query
+        if let type { request.type = type }
+        let db = dbManager
+        let token = generation
+        queryQueue.async { [weak self] in
+            do {
+                let selection = try db.selectClips(request, largerThan: largerThan, largest: largest)
+                Task { @MainActor [weak self] in
+                    guard let self, self.generation == token else { return }
+                    self.selectedClips = selection
+                    self.selectionMode = true
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                }
+            } catch { Task { @MainActor [weak self] in self?.errorMessage = error.localizedDescription } }
+        }
+    }
+    public func bulkPin() {
+        let ids = selectedIDs
+        let pinned = filterMode != .pinned
+        mutate { try $0.setPinned(ids: ids, pinned: pinned) }
+    }
+    public func bulkDelete() {
+        let ids = selectedIDs
+        mutate { _ = try $0.deleteClips(ids: ids) }
+    }
+    private func mutate(_ action: @escaping @Sendable (DatabaseManager) throws -> Void) {
+        let db = dbManager
+        queryQueue.async { [weak self] in
+            do {
+                try action(db)
+                Task { @MainActor [weak self] in self?.selectedClips = [:]; self?.refreshClips() }
+            } catch { Task { @MainActor [weak self] in self?.errorMessage = error.localizedDescription } }
+        }
     }
 
     /// Releases cached search results when popover closes to keep memory <15 MB
     public func releaseCachedSearchResults() {
-        if clips.count > 25 {
-            clips = Array(clips.prefix(25))
-        }
+        generation += 1
+        clips = []
+        selectedClips = [:]
+        selectionMode = false
+        ThumbnailCache.shared.clear()
     }
 
     public func refreshStats() {
-        if let stats = try? dbManager.getDatabaseStats() {
-            self.databaseStats = stats
+        let db = dbManager
+        queryQueue.async { [weak self] in
+            do {
+                let aggregates = try db.clipAggregates()
+                let stats = try db.getDatabaseStats(aggregates: aggregates)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if self.aggregates != aggregates { self.aggregates = aggregates }
+                    if self.databaseStats != stats { self.databaseStats = stats }
+                }
+            } catch { Task { @MainActor [weak self] in self?.errorMessage = error.localizedDescription } }
         }
     }
 
     // MARK: - Actions (Lazy Full Fetch)
 
     /// Lazy fetch: only query the full content or blob column for a single ID at the exact millisecond user clicks Copy
-    public func copyClip(_ item: ClipListSummary) {
+    public func copyClip(_ item: ClipListSummary, paste: Bool = false) {
         guard let id = item.id else { return }
-        do {
-            if let fullClip = try dbManager.fetchClip(id: id) {
-                pasteboardService.copyToPasteboard(item: fullClip)
-                copiedClipId = id
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                    if self?.copiedClipId == id {
-                        self?.copiedClipId = nil
-                    }
+        let db = dbManager
+        queryQueue.async { [weak self] in
+            do {
+                guard var clip = try db.fetchClip(id: id) else { return }
+                clip.rtfData = clip.resolvedRtfData
+                let ready = clip
+                Task { @MainActor [weak self] in
+                    self?.copyClip(ready)
+                    if paste, let message = ClipboardPasteTarget.shared.paste() { self?.errorMessage = message }
                 }
-            }
-        } catch {
-            print("Failed to fetch full clip #\(id) for pasteboard copy: \(error)")
+            } catch { Task { @MainActor [weak self] in self?.errorMessage = error.localizedDescription } }
         }
     }
 
@@ -190,6 +265,11 @@ public final class ClipBarViewModel: ObservableObject {
                 self?.copiedClipId = nil
             }
         }
+    }
+
+    public func pasteSelected() {
+        guard clips.indices.contains(selectedIndex) else { return }
+        copyClip(clips[selectedIndex], paste: true)
     }
 
     public func copySelected() {
@@ -204,22 +284,12 @@ public final class ClipBarViewModel: ObservableObject {
 
     public func togglePin(_ item: ClipListSummary) {
         guard let id = item.id else { return }
-        do {
-            try dbManager.togglePin(id: id)
-            refreshClips()
-        } catch {
-            print("Failed to toggle pin for clip #\(id): \(error)")
-        }
+        mutate { _ = try $0.togglePin(id: id) }
     }
 
     public func togglePin(_ item: ClipItem) {
         guard let id = item.id else { return }
-        do {
-            try dbManager.togglePin(id: id)
-            refreshClips()
-        } catch {
-            print("Failed to toggle pin for clip #\(id): \(error)")
-        }
+        mutate { _ = try $0.togglePin(id: id) }
     }
 
     public func togglePinSelected() {
@@ -229,22 +299,12 @@ public final class ClipBarViewModel: ObservableObject {
 
     public func deleteClip(_ item: ClipListSummary) {
         guard let id = item.id else { return }
-        do {
-            try dbManager.deleteClip(id: id)
-            refreshClips()
-        } catch {
-            print("Failed to delete clip #\(id): \(error)")
-        }
+        mutate { _ = try $0.deleteClips(ids: [id]) }
     }
 
     public func deleteClip(_ item: ClipItem) {
         guard let id = item.id else { return }
-        do {
-            try dbManager.deleteClip(id: id)
-            refreshClips()
-        } catch {
-            print("Failed to delete clip #\(id): \(error)")
-        }
+        mutate { _ = try $0.deleteClips(ids: [id]) }
     }
 
     public func deleteSelected() {
@@ -253,35 +313,22 @@ public final class ClipBarViewModel: ObservableObject {
     }
 
     public func clearUnpinned() {
-        do {
-            try dbManager.clearUnpinned()
-            refreshClips()
-        } catch {
-            print("Failed to clear unpinned: \(error)")
-        }
+        mutate { try $0.clearUnpinned() }
     }
 
     public func deleteAllClips() {
-        do {
-            try dbManager.deleteAllClips()
-            refreshClips()
-        } catch {
-            print("Failed to delete all clips: \(error)")
-        }
+        mutate { try $0.deleteAllClips() }
     }
 
     public func optimizeStorage() {
-        do {
-            try dbManager.optimizeDatabase()
-            refreshStats()
-        } catch {
-            print("Failed to optimize database: \(error)")
-        }
+        mutate { try $0.optimizeDatabase() }
     }
 
     public func updateSettings(_ newSettings: AppSettings) {
-        try? dbManager.updateSettings(newSettings)
-        self.settings = newSettings
+        do {
+            try dbManager.updateSettings(newSettings)
+            self.settings = newSettings
+        } catch { errorMessage = error.localizedDescription }
     }
 
     public func togglePause() {

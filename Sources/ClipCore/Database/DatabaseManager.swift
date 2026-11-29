@@ -13,10 +13,7 @@ public struct DatabaseStats: Sendable, Equatable {
     }
 
     public var formattedFileSize: String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: fileSizeBytes)
+        ClipFormatting.bytes(fileSizeBytes)
     }
 }
 
@@ -93,14 +90,19 @@ public final class DatabaseManager: @unchecked Sendable {
         rtfData: Data? = nil,
         htmlContent: String? = nil,
         fileURL: String? = nil,
-        thumbnailFilename: String? = nil
+        thumbnailFilename: String? = nil,
+        byteSize: Int64? = nil
     ) throws -> ClipItem {
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        let trimmed = content
+        guard !trimmed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DatabaseError(message: "Cannot save empty clip")
         }
 
-        let hash = ClipItem.computeHash(for: trimmed)
+        let formatType = ClipType.classify(content, supplied: formatType, fileURL: fileURL).rawValue
+        let hash = formatType == "image" && rtfData != nil
+            ? ClipBlobManager.computeHash(data: rtfData!)
+            : ClipItem.computeHash(for: (fileURL ?? trimmed.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let payloadSize = byteSize ?? (formatType == "image" ? Int64(rtfData?.count ?? 0) : (fileURL.flatMap(URL.init(string:)).flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }.map(Int64.init) ?? Int64(content.utf8.count)))
         let charCount = trimmed.count
         let lineCount = ClipItem.computeLineCount(for: trimmed)
         let preview = String(trimmed.prefix(150))
@@ -109,7 +111,7 @@ public final class DatabaseManager: @unchecked Sendable {
         // Externalize large payloads exceeding 100 KB to keep SQLite under 5 MB
         var storedRtfData = rtfData
         if let rtf = rtfData, rtf.count > ClipBlobManager.blobThresholdBytes {
-            let blobRef = ClipBlobManager.shared.storeBlob(data: rtf)
+            let blobRef = try ClipBlobManager.shared.storeBlob(data: rtf)
             storedRtfData = blobRef.data(using: .utf8)
         }
 
@@ -119,11 +121,12 @@ public final class DatabaseManager: @unchecked Sendable {
                 content, contentHash, charCount, lineCount,
                 sourceAppBundleId, sourceAppName, copyCount, isPinned,
                 formatType, rtfData, htmlContent, fileURL,
-                previewText, thumbnailFilename,
+                previewText, thumbnailFilename, byte_size,
                 createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(contentHash) DO UPDATE SET
                 content = excluded.content,
+                byte_size = excluded.byte_size,
                 charCount = excluded.charCount,
                 lineCount = excluded.lineCount,
                 updatedAt = excluded.updatedAt,
@@ -141,7 +144,7 @@ public final class DatabaseManager: @unchecked Sendable {
             guard let item = try ClipItem.fetchOne(
                 db,
                 sql: sql,
-                arguments: [trimmed, hash, charCount, lineCount, sourceAppBundleId, sourceAppName, formatType, storedRtfData, htmlContent, fileURL, preview, thumbnailFilename, now, now]
+                arguments: [trimmed, hash, charCount, lineCount, sourceAppBundleId, sourceAppName, formatType, storedRtfData, htmlContent, fileURL, preview, thumbnailFilename, payloadSize, now, now]
             ) else {
                 throw DatabaseError(message: "Failed to fetch saved clip item")
             }
@@ -171,7 +174,8 @@ public final class DatabaseManager: @unchecked Sendable {
                 } else {
                     let sql = """
                     SELECT * FROM clip_items
-                    ORDER BY isPinned DESC, updatedAt DESC
+                    WHERE isPinned = 0
+                    ORDER BY updatedAt DESC
                     LIMIT ?;
                     """
                     return try ClipItem.fetchAll(db, sql: sql, arguments: [limit])
@@ -185,7 +189,7 @@ public final class DatabaseManager: @unchecked Sendable {
                 FROM clip_items c
                 JOIN clip_items_fts f ON c.id = f.rowid
                 WHERE clip_items_fts MATCH ?
-                  AND (? = 0 OR c.isPinned = 1)
+                  AND c.isPinned = ?
                 ORDER BY c.isPinned DESC, c.updatedAt DESC
                 LIMIT ?;
                 """
@@ -223,38 +227,7 @@ public final class DatabaseManager: @unchecked Sendable {
         pinnedOnly: Bool = false,
         limit: Int = 25
     ) throws -> [ClipListSummary] {
-        try dbWriter.read { db in
-            let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let columns = """
-                c.id, coalesce(c.previewText, substr(c.content, 1, 150)) as previewText,
-                c.formatType, c.sourceAppBundleId, c.sourceAppName,
-                c.isPinned, c.copyCount, c.charCount, c.lineCount,
-                c.createdAt, c.updatedAt, c.thumbnailFilename, c.fileURL
-            """
-            var sql: String
-            var arguments: [DatabaseValueConvertible] = []
-            if trimmed.isEmpty {
-                sql = "SELECT \(columns) FROM clip_items c WHERE (? = 0 OR c.isPinned = 1)"
-                arguments.append(pinnedOnly ? 1 : 0)
-            } else {
-                sql = """
-                SELECT \(columns) FROM clip_items c
-                JOIN clip_items_fts f ON c.id = f.rowid
-                WHERE clip_items_fts MATCH ? AND (? = 0 OR c.isPinned = 1)
-                """
-                arguments.append(Self.sanitizeFTS5Query(trimmed))
-                arguments.append(pinnedOnly ? 1 : 0)
-            }
-            if let cursor, let id = cursor.id {
-                sql += " AND (c.isPinned, c.updatedAt, c.id) < (?, ?, ?)"
-                arguments.append(cursor.isPinned ? 1 : 0)
-                arguments.append(cursor.updatedAt)
-                arguments.append(id)
-            }
-            sql += " ORDER BY c.isPinned DESC, c.updatedAt DESC, c.id DESC LIMIT ?;"
-            arguments.append(limit)
-            return try ClipListSummary.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
-        }
+        try listClips(ClipQuery(pinned: pinnedOnly, search: searchQuery), after: cursor, limit: limit)
     }
 
     /// Reclaims transient SQLite memory when popover closes via PRAGMA shrink_memory
@@ -288,11 +261,10 @@ public final class DatabaseManager: @unchecked Sendable {
         try dbWriter.write { db in
             let sql = """
             UPDATE clip_items
-            SET isPinned = CASE WHEN isPinned = 1 THEN 0 ELSE 1 END,
-                updatedAt = ?
+            SET isPinned = CASE WHEN isPinned = 1 THEN 0 ELSE 1 END
             WHERE id = ?;
             """
-            try db.execute(sql: sql, arguments: [Date(), id])
+            try db.execute(sql: sql, arguments: [id])
             return db.changesCount > 0
         }
     }
@@ -355,6 +327,8 @@ public final class DatabaseManager: @unchecked Sendable {
             try db.execute(sql: capacitySql)
             deletedTotal += db.changesCount
 
+            try db.execute(sql: "DELETE FROM clip_items WHERE isPinned = 0 AND (SELECT maxClipMegabytes FROM app_settings WHERE id = 1) > 0 AND byte_size > (SELECT maxClipMegabytes * 1000000 FROM app_settings WHERE id = 1)")
+            deletedTotal += db.changesCount
             return deletedTotal
         }
         sweepOrphanedFiles()
@@ -421,17 +395,10 @@ public final class DatabaseManager: @unchecked Sendable {
 
     // MARK: - Stats
 
-    public func getDatabaseStats() throws -> DatabaseStats {
-        // Attempt a passive WAL checkpoint outside of transaction
-        dbWriter.writeWithoutTransaction { db in
-            try? db.execute(sql: "PRAGMA wal_checkpoint(PASSIVE);")
-        }
-
-        let (total, pinned): (Int, Int) = try dbWriter.read { db in
-            let totalCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clip_items;") ?? 0
-            let pinnedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clip_items WHERE isPinned = 1;") ?? 0
-            return (totalCount, pinnedCount)
-        }
+    public func getDatabaseStats(aggregates: [ClipAggregate]? = nil) throws -> DatabaseStats {
+        let aggregate = try aggregates ?? clipAggregates()
+        let total = aggregate.reduce(0) { $0 + $1.count }
+        let pinned = aggregate.filter(\.pinned).reduce(0) { $0 + $1.count }
 
         var fileSize: Int64 = 0
         if let path = dbPath {
@@ -471,7 +438,8 @@ public final class DatabaseManager: @unchecked Sendable {
                 } else {
                     let sql = """
                     SELECT * FROM clip_items
-                    ORDER BY isPinned DESC, updatedAt DESC
+                    WHERE isPinned = 0
+                    ORDER BY updatedAt DESC
                     LIMIT ?;
                     """
                     return try ClipItem.fetchAll(db, sql: sql, arguments: [limit])
@@ -483,7 +451,7 @@ public final class DatabaseManager: @unchecked Sendable {
                 FROM clip_items c
                 JOIN clip_items_fts f ON c.id = f.rowid
                 WHERE clip_items_fts MATCH ?
-                  AND (? = 0 OR c.isPinned = 1)
+                  AND c.isPinned = ?
                 ORDER BY c.isPinned DESC, c.updatedAt DESC
                 LIMIT ?;
                 """

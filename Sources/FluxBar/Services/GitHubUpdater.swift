@@ -26,6 +26,19 @@ final class GitHubUpdater: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var lastChecked: Date?
 
+    var statusText: String {
+        switch state {
+        case .idle: return "Version \(currentVersion)"
+        case .checking: return "Checking for updates…"
+        case .upToDate: return "You’re up to date (\(currentVersion))."
+        case .available(let update): return "Version \(update.version) is available."
+        case .downloading(_, let progress): return "Downloading… \(Int(progress * 100))%"
+        case .readyToInstall(let update, _): return "Version \(update.version) is ready to install."
+        case .installing: return "Installing and relaunching…"
+        case .error(let message): return message
+        }
+    }
+
     /// User preference, on by default.
     @Published var automaticallyChecks: Bool {
         didSet {
@@ -68,14 +81,14 @@ final class GitHubUpdater: ObservableObject {
     /// Call once at launch.
     func start() {
         // Development builds (`swift run`) aren't in an app bundle and can't update themselves.
-        guard appURL != nil, automaticallyChecks else { return }
+        guard !CommandLine.arguments.contains("--development"), appURL != nil, automaticallyChecks else { return }
         scheduleBackgroundChecks()
 
         // Catch up shortly after launch if the last check was more than a day ago.
         let overdue = lastChecked.map { Date().timeIntervalSince($0) > Self.checkInterval } ?? true
         if overdue {
             Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: 10 * 1_000_000_000)
                 guard let self, self.automaticallyChecks else { return }
                 self.checkForUpdates(userInitiated: false)
             }
@@ -122,7 +135,8 @@ final class GitHubUpdater: ObservableObject {
         }
 
         checkTask?.cancel()
-        if userInitiated { state = .checking; showWindow() }
+        state = .checking
+        if userInitiated { showWindow() }
 
         checkTask = Task { [weak self] in
             guard let self else { return }
@@ -144,7 +158,7 @@ final class GitHubUpdater: ObservableObject {
                 return
             } catch {
                 // Background failures (offline, rate limit) are silent; we'll try again tomorrow.
-                self.state = userInitiated ? .error(error.localizedDescription) : .idle
+                self.state = .error(error.localizedDescription)
             }
         }
     }

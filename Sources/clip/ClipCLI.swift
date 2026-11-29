@@ -44,7 +44,8 @@ struct ListCommand: ParsableCommand {
     func run() throws {
         let db = DatabaseManager.shared
         let query = search ?? ""
-        let clips = try db.queryClips(searchQuery: query, limit: limit, pinnedOnly: pinned)
+        guard (1...10_000).contains(limit) else { throw ValidationError("Limit must be between 1 and 10000.") }
+        let clips = try db.listClips(ClipQuery(pinned: pinned, search: query), limit: limit)
 
         if json {
             let encoder = JSONEncoder()
@@ -93,20 +94,10 @@ func resolveClipTarget(_ target: String, idOnly: Bool, db: DatabaseManager) thro
     guard let num = Int64(clean) else {
         throw ValidationError("Target '\(target)' must be a valid numeric ID (e.g. 12 or #12) or 1-based index.")
     }
-    let clips = try db.queryClips(searchQuery: "", limit: 1000)
-    if idOnly {
-        if let match = clips.first(where: { $0.id == num }) {
-            return match
-        }
-    } else {
-        // First check exact ID match
-        if let match = clips.first(where: { $0.id == num }) {
-            return match
-        }
-        // Then check 1-based index in the current list
-        if num >= 1 && Int(num) <= clips.count {
-            return clips[Int(num) - 1]
-        }
+    if let match = try db.fetchClip(id: num) { return match }
+    if !idOnly, num >= 1, num <= 1000 {
+        let page = try db.listClips(ClipQuery(), limit: Int(num))
+        if page.count >= Int(num), let id = page[Int(num) - 1].id, let clip = try db.fetchClip(id: id) { return clip }
     }
     throw ValidationError("Clip '\(target)' not found in database or list.")
 }

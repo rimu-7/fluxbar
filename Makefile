@@ -12,7 +12,7 @@ ifneq ($(wildcard /tmp/test_patch/usr/bin/swiftc),)
 export SWIFT_EXEC ?= /tmp/test_patch/usr/bin/swiftc
 endif
 
-.PHONY: all build test run preview app dmg install uninstall icon clean
+.PHONY: all build test run dev preview app dmg install uninstall icon clean
 
 all: build
 
@@ -24,6 +24,9 @@ test:
 
 run: build
 	.build/debug/FluxBar
+
+dev:
+	./scripts/dev.sh
 
 preview: build
 	.build/debug/FluxBar --preview

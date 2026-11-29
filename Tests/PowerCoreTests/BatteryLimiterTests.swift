@@ -1,10 +1,11 @@
 import Foundation
-import XCTest
+import Testing
 @testable import PowerCore
 
-@objcMembers
-public final class BatteryLimiterTests: XCTestCase {
+@Suite(.serialized)
+public final class BatteryLimiterTests {
 
+    @Test
     public func testBatteryTelemetryCalculations() throws {
         let telemetry = BatteryTelemetry(
             percentage: 80,
@@ -28,16 +29,17 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
 
-        XCTAssertEqual(telemetry.percentage, 80)
-        XCTAssertTrue(telemetry.isCharging)
-        XCTAssertTrue(telemetry.isPluggedIn)
-        XCTAssertEqual(telemetry.cycleCount, 221)
-        XCTAssertEqual(telemetry.adapterWatts, 100)
-        XCTAssertEqual(telemetry.healthPercentage, 84.6)
-        XCTAssertEqual(telemetry.formattedRemainingTime, "45m until full")
-        XCTAssertEqual(telemetry.menuBarTitle, "⚡️ 80%")
+        #expect((telemetry.percentage) == (80))
+        #expect(telemetry.isCharging)
+        #expect(telemetry.isPluggedIn)
+        #expect((telemetry.cycleCount) == (221))
+        #expect((telemetry.adapterWatts) == (100))
+        #expect((telemetry.healthPercentage) == (84.6))
+        #expect((telemetry.formattedRemainingTime) == ("45m until full"))
+        #expect((telemetry.menuBarTitle) == ("⚡️ 80%"))
     }
 
+    @Test
     public func testBypassStateAndFormatting() throws {
         let bypassed = BatteryTelemetry(
             percentage: 80,
@@ -47,11 +49,11 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: true
         )
 
-        XCTAssertEqual(bypassed.chargingState, .bypassed)
-        XCTAssertTrue(bypassed.isBypassed)
-        XCTAssertEqual(bypassed.menuBarTitle, "⚡️ 80% [AC]")
-        XCTAssertEqual(bypassed.menuBarSymbol, "bolt.shield.fill")
-        XCTAssertEqual(bypassed.formattedRemainingTime, "AC Power (Bypass Active)")
+        #expect((bypassed.chargingState) == (.bypassed))
+        #expect(bypassed.isBypassed)
+        #expect((bypassed.menuBarTitle) == ("⚡️ 80% [AC]"))
+        #expect((bypassed.menuBarSymbol) == ("bolt.shield.fill"))
+        #expect((bypassed.formattedRemainingTime) == ("AC Power (Bypass Active)"))
 
         // Discharging on battery
         let discharging = BatteryTelemetry(
@@ -62,22 +64,24 @@ public final class BatteryLimiterTests: XCTestCase {
             chargingState: .discharging,
             isBypassed: false
         )
-        XCTAssertEqual(discharging.menuBarTitle, "65%")
-        XCTAssertEqual(discharging.formattedRemainingTime, "3h 15m remaining")
-        XCTAssertEqual(discharging.menuBarSymbol, "battery.50")
+        #expect((discharging.menuBarTitle) == ("65%"))
+        #expect((discharging.formattedRemainingTime) == ("3h 15m remaining"))
+        #expect((discharging.menuBarSymbol) == ("battery.50"))
     }
 
+    @Test
     public func testSMCFourCCEncoding() throws {
         let keyStr = "B0CT"
         let code = SMCService.fourCharCode(keyStr)
         let decoded = SMCService.codeToString(code)
-        XCTAssertEqual(decoded, keyStr)
+        #expect((decoded) == (keyStr))
 
         let bcmStr = "B0CM"
         let bcmCode = SMCService.fourCharCode(bcmStr)
-        XCTAssertEqual(SMCService.codeToString(bcmCode), bcmStr)
+        #expect((SMCService.codeToString(bcmCode)) == (bcmStr))
     }
 
+    @Test
     public func testChargeLimiterHysteresisLogic() throws {
         let limiter = ChargeLimiter(
             isLimiterEnabled: true,
@@ -94,7 +98,7 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
         limiter.evaluateCurrentState(telemetry: t1)
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
 
         // 2. Reached limit (80% and on AC) -> Bypass MUST ENGAGE
         let t2 = BatteryTelemetry(
@@ -105,7 +109,7 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
         limiter.evaluateCurrentState(telemetry: t2)
-        XCTAssertTrue(limiter.isAdapterBypassActive)
+        #expect(limiter.isAdapterBypassActive)
 
         // 3. Fluctuation within hysteresis (79% on AC) -> Bypass must REMAIN ACTIVE
         let t3 = BatteryTelemetry(
@@ -116,7 +120,7 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: true
         )
         limiter.evaluateCurrentState(telemetry: t3)
-        XCTAssertTrue(limiter.isAdapterBypassActive)
+        #expect(limiter.isAdapterBypassActive)
 
         // 4. Dips below hysteresis threshold (78% <= 80 - 2) -> Bypass must DISENGAGE to resume charging
         let t4 = BatteryTelemetry(
@@ -127,7 +131,7 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: true
         )
         limiter.evaluateCurrentState(telemetry: t4)
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
 
         // 5. Unplugged from AC -> Bypass must be disengaged
         let t5 = BatteryTelemetry(
@@ -138,18 +142,20 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
         limiter.evaluateCurrentState(telemetry: t5)
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
     }
 
+    @Test
     public func testPowerSettingsPresets() throws {
         let presets = PowerSettings.availablePresets
-        XCTAssertTrue(presets.contains(70))
-        XCTAssertTrue(presets.contains(80))
-        XCTAssertTrue(presets.contains(100))
-        XCTAssertEqual(PowerSettings.default.chargeLimit, 80)
-        XCTAssertTrue(PowerSettings.default.isLimiterEnabled)
+        #expect(presets.contains(70))
+        #expect(presets.contains(80))
+        #expect(presets.contains(100))
+        #expect((PowerSettings.default.chargeLimit) == (80))
+        #expect(PowerSettings.default.isLimiterEnabled)
     }
 
+    @Test
     public func testThermalCutoutGuard() throws {
         let limiter = ChargeLimiter(
             isLimiterEnabled: true,
@@ -167,7 +173,7 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
         limiter.evaluateCurrentState(telemetry: normalTelemetry)
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
 
         // Thermal surge (41.5°C > 40.0°C) -> Cutout must immediately engage bypass to stop charging
         let hotTelemetry = BatteryTelemetry(
@@ -179,23 +185,25 @@ public final class BatteryLimiterTests: XCTestCase {
             isBypassed: false
         )
         limiter.evaluateCurrentState(telemetry: hotTelemetry)
-        XCTAssertTrue(limiter.isAdapterBypassActive, "Thermal cutout guard must engage bypass when temperature > 40.0°C")
+        #expect(limiter.isAdapterBypassActive, Comment(rawValue: "Thermal cutout guard must engage bypass when temperature > 40.0°C"))
     }
 
+    @Test
     public func testSMCHardwareGenerationMatrix() throws {
         let m2Key = SMCService.fourCharCode("CHTE")
-        XCTAssertEqual(SMCService.codeToString(m2Key), "CHTE")
+        #expect((SMCService.codeToString(m2Key)) == ("CHTE"))
 
         let m1Key = SMCService.fourCharCode("CH0B")
-        XCTAssertEqual(SMCService.codeToString(m1Key), "CH0B")
+        #expect((SMCService.codeToString(m1Key)) == ("CH0B"))
 
         let intelKey = SMCService.fourCharCode("BCLM")
-        XCTAssertEqual(SMCService.codeToString(intelKey), "BCLM")
+        #expect((SMCService.codeToString(intelKey)) == ("BCLM"))
 
         let magSafeKey = SMCService.fourCharCode("ACLC")
-        XCTAssertEqual(SMCService.codeToString(magSafeKey), "ACLC")
+        #expect((SMCService.codeToString(magSafeKey)) == ("ACLC"))
     }
 
+    @Test
     public func testActuatorCalledOnlyOnChangeAndRetriedOnFailure() throws {
         var calls: [Bool] = []
         var accept = false
@@ -207,59 +215,63 @@ public final class BatteryLimiterTests: XCTestCase {
 
         // Write refused (not root): state must not flip, so the next event retries.
         limiter.evaluateCurrentState(telemetry: atLimit)
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
         accept = true
         limiter.evaluateCurrentState(telemetry: atLimit)
-        XCTAssertTrue(limiter.isAdapterBypassActive)
+        #expect(limiter.isAdapterBypassActive)
         // Same decision again: no extra hardware write.
         limiter.evaluateCurrentState(telemetry: atLimit)
-        XCTAssertEqual(calls, [true, true])
+        #expect((calls) == ([true, true]))
         // Reassert (after wake) writes even without a change.
         limiter.evaluateCurrentState(telemetry: atLimit, reassert: true)
-        XCTAssertEqual(calls, [true, true, true])
+        #expect((calls) == ([true, true, true]))
     }
 
+    @Test
     public func testBelowLimitNeverPausesCharging() throws {
         let limiter = ChargeLimiter(isLimiterEnabled: true, chargeLimit: 80, hysteresis: 3)
         let low = BatteryTelemetry(percentage: 30, isCharging: true, isPluggedIn: true, chargingState: .charging, isBypassed: false)
         limiter.evaluateCurrentState(telemetry: low, reassert: true)
-        XCTAssertFalse(limiter.isAdapterBypassActive, "A limit of 80% must not stop charging at 30%")
+        #expect(!(limiter.isAdapterBypassActive), Comment(rawValue: "A limit of 80% must not stop charging at 30%"))
     }
 
+    @Test
     public func testThermalPauseResumesWhenCool() throws {
         let limiter = ChargeLimiter(isLimiterEnabled: true, chargeLimit: 80, hysteresis: 3)
         func t(_ temp: Double) -> BatteryTelemetry {
             BatteryTelemetry(percentage: 60, isCharging: true, isPluggedIn: true, temperature: temp, chargingState: .charging, isBypassed: false)
         }
         limiter.evaluateCurrentState(telemetry: t(41))
-        XCTAssertTrue(limiter.isAdapterBypassActive)
+        #expect(limiter.isAdapterBypassActive)
         limiter.evaluateCurrentState(telemetry: t(38.5))
-        XCTAssertTrue(limiter.isAdapterBypassActive, "Stays paused until it cools below the resume point")
+        #expect(limiter.isAdapterBypassActive, Comment(rawValue: "Stays paused until it cools below the resume point"))
         limiter.evaluateCurrentState(telemetry: t(36))
-        XCTAssertFalse(limiter.isAdapterBypassActive)
+        #expect(!(limiter.isAdapterBypassActive))
     }
 
+    @Test
     public func testChargeLimitConfigRoundTripAndClamping() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("fluxbar-config-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         try ChargeLimitConfig(isEnabled: true, limit: 85, hysteresis: 4).save(to: url)
-        XCTAssertEqual(ChargeLimitConfig.load(from: url), ChargeLimitConfig(isEnabled: true, limit: 85, hysteresis: 4))
+        #expect((ChargeLimitConfig.load(from: url)) == (ChargeLimitConfig(isEnabled: true, limit: 85, hysteresis: 4)))
 
         try Data(#"{"isEnabled":true,"limit":12,"hysteresis":99}"#.utf8).write(to: url)
         let clamped = ChargeLimitConfig.load(from: url)
-        XCTAssertEqual(clamped?.limit, 50)
-        XCTAssertEqual(clamped?.hysteresis, 10)
+        #expect((clamped?.limit) == (50))
+        #expect((clamped?.hysteresis) == (10))
     }
 
+    @Test
     public func testNativeLimitRoundsToSupportedValues() throws {
         let limits = [80, 85, 90, 95, 100]
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(50, in: limits), 80)
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(77, in: limits), 80)
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(82, in: limits), 80)
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(83, in: limits), 85)
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(90, in: limits), 90)
-        XCTAssertEqual(NativeChargeLimit.nearestSupported(100, in: limits), 100)
-        XCTAssertEqual(ChargeLimitMethod.macOS.minimumLimit, 80)
-        XCTAssertEqual(ChargeLimitMethod.helper.minimumLimit, 50)
+        #expect((NativeChargeLimit.nearestSupported(50, in: limits)) == (80))
+        #expect((NativeChargeLimit.nearestSupported(77, in: limits)) == (80))
+        #expect((NativeChargeLimit.nearestSupported(82, in: limits)) == (80))
+        #expect((NativeChargeLimit.nearestSupported(83, in: limits)) == (85))
+        #expect((NativeChargeLimit.nearestSupported(90, in: limits)) == (90))
+        #expect((NativeChargeLimit.nearestSupported(100, in: limits)) == (100))
+        #expect((ChargeLimitMethod.macOS.minimumLimit) == (80))
+        #expect((ChargeLimitMethod.helper.minimumLimit) == (50))
     }
 }

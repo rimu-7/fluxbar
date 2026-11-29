@@ -1,29 +1,33 @@
-# Optional scripting tools
+# FluxBar command line
 
-All app features are available graphically after installing the DMG. These tools are optional.
-The DMG bundles `flux` and `clip` inside `FluxBar.app/Contents/MacOS`; it does not modify your shell or PATH.
-For example, use `"/Applications/FluxBar.app/Contents/MacOS/flux" --help` if you want to script FluxBar.
+The app bundles `flux` and the compatibility `clip` tool. Install or repair the `flux` symlink in **Control Center → Appearance & System → Command Line**. The installer also links both tools. Existing unrelated executables are preserved.
 
-## Command line
-
-```bash
-flux power                 # battery, charger and limit status
-flux power limit 85        # hold at 85% (80–100 on macOS 27, 50–100 before)
-flux power limit off       # charge normally to 100%
-flux power uninstall       # remove the helper (older macOS) and restore normal charging
-
-flux clip list             # recent clips (-s "query" to search, --pinned, --json)
-flux clip get 42           # print clip #42
-flux clip copy 42          # put clip #42 back on the clipboard
-flux clip paste            # print the most recent clip
-
-flux net                   # current speed, today's and this month's usage
-flux net live              # stream the speed every second
-
-flux update                # install the latest version (--check to only check)
+```sh
+flux open                         # full Control Center (alias: flux ui)
+flux menubar show                  # show configured module icons
+flux menubar hide                  # keep app running with icons hidden
+flux menubar status
+flux autostart on
+flux autostart off
+flux autostart status              # live native state, including pending approval
+flux autostart fallback            # explicit LaunchAgent fallback
+flux update --check                # check without installing
+flux update                        # verify, install and restart; interactive confirmation
+flux update --yes                  # install without terminal confirmation
+flux clip list                     # unpinned recent clips
+flux clip list --pinned            # pinned clips only
+flux clip stats
+flux clip prune --larger-than 5 --type image --dry-run
+flux clip prune --larger-than 5 --type image
+flux power --help
+flux net enable                   # enable monitoring and show the live meter
+flux net disable                  # pause monitoring (visible icon says Off)
+flux net status                   # running app rates, interface and menu bar state as JSON
+flux net --help
 ```
 
-`clip` is a shorter command just for history: `clip list`, `clip add "text"` (or `some-command | clip add`), `clip pin 1`, `clip delete 1`, `clip clear --force`, `clip stats`.
+Prune thresholds use decimal MB. Types are `text`, `link`, `code`, `color`, `image`, `file`. Pruning always preserves pinned clips. `--dry-run` reports count and bytes without deleting. Operations apply to the database, not just visible rows. `clip list --json` and `flux clip list --json` export lightweight metadata, including `byte_size` and `previewText`; use `get` for full clip content.
 
-Add `--help` to any command for all options.
+App control and native login-item commands start FluxBar if necessary, send a request to its process and wait for an acknowledgment. They do not trust a cached defaults boolean or inspect the CLI's own login-item status. A fallback is picked up at the next login. macOS may require approval in General → Login Items.
 
+For a source checkout, use `make dev` then `.build/debug/flux open`. `make dev` creates `.build/dev/FluxBar.app`, starts its Control Center and disables automatic update checks for that session. This is a debug build and uses the same local history/settings as the installed app; run only one FluxBar copy at a time. No Git commit, push, installation to Applications or privileged helper setup is performed by `make dev`.

@@ -208,6 +208,61 @@ public enum Migrations {
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_clip_items_order ON clip_items (isPinned DESC, updatedAt DESC, id DESC);")
         }
 
+        migrator.registerMigration("v9_control_center_and_clip_metadata") { db in
+            try db.execute(sql: "ALTER TABLE clip_items ADD COLUMN byte_size INTEGER NOT NULL DEFAULT 0;")
+            let classify = DatabaseFunction("flux_clip_type", argumentCount: 3) { values in
+                ClipType.classify(String.fromDatabaseValue(values[0]) ?? "",
+                                  supplied: String.fromDatabaseValue(values[1]) ?? "text",
+                                  fileURL: String.fromDatabaseValue(values[2])).rawValue
+            }
+            let size = DatabaseFunction("flux_clip_size", argumentCount: 4) { values -> Int64 in
+                let content = String.fromDatabaseValue(values[0]) ?? ""
+                let format = String.fromDatabaseValue(values[1]) ?? "text"
+                if let file = String.fromDatabaseValue(values[2]), let url = URL(string: file), url.isFileURL {
+                    return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                }
+                if format == "image", let payload = Data.fromDatabaseValue(values[3]) {
+                    if let ref = String(data: payload, encoding: .utf8), ref.hasPrefix("blob://") {
+                        guard let original = ClipBlobManager.shared.retrieveBlob(reference: ref) else {
+                            throw DatabaseError(message: "Unlock the clipboard encryption key in Keychain and restart FluxBar to migrate image sizes.")
+                        }
+                        return Int64(original.count)
+                    }
+                    return Int64(payload.count)
+                }
+                return Int64(content.utf8.count)
+            }
+            db.add(function: classify); db.add(function: size)
+            defer { db.remove(function: classify); db.remove(function: size) }
+            try db.execute(sql: "UPDATE clip_items SET byte_size = flux_clip_size(content, formatType, fileURL, rtfData), formatType = flux_clip_type(content, formatType, fileURL)")
+            try db.execute(sql: """
+                CREATE INDEX idx_clip_items_pinned_created ON clip_items(isPinned, createdAt DESC, id DESC);
+                CREATE INDEX idx_clip_items_type_pinned ON clip_items(formatType, isPinned);
+                CREATE INDEX idx_clip_items_byte_size ON clip_items(byte_size);
+                """)
+            let columns: [(String, String)] = [
+                ("showInMenuBar", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("showDockWhenOpen", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("showClipboardModule", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("showNetworkModule", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("showBatteryModule", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("showCaffeineModule", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("moduleOrder", "TEXT NOT NULL DEFAULT 'Clipboard,Battery,Speed,Caffeine'"),
+                ("networkRefreshSeconds", "DOUBLE NOT NULL DEFAULT 1"),
+                ("networkUseBits", "BOOLEAN NOT NULL DEFAULT 0"),
+                ("isCaffeineEnabled", "BOOLEAN NOT NULL DEFAULT 1"),
+                ("caffeineMinutes", "INTEGER NOT NULL DEFAULT 60"),
+                ("caffeineLowBattery", "INTEGER NOT NULL DEFAULT 20"),
+                ("maxClipMegabytes", "INTEGER NOT NULL DEFAULT 0"),
+                ("ignoredBundleIDs", "TEXT NOT NULL DEFAULT 'com.apple.keychainaccess,com.1password.1password,com.agilebits.onepassword7,com.bitwarden.desktop,org.keepassxc.keepassxc'"),
+                ("shortcutKeyCode", "INTEGER NOT NULL DEFAULT 49"),
+                ("shortcutModifiers", "INTEGER NOT NULL DEFAULT 2304")
+            ]
+            for (name, definition) in columns {
+                try db.execute(sql: "ALTER TABLE app_settings ADD COLUMN \(name) \(definition)")
+            }
+        }
+
         return migrator
     }
 }

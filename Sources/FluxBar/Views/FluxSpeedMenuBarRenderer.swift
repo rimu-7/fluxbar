@@ -1,13 +1,9 @@
 import AppKit
 import Foundation
 
-/// Pixel-perfect CoreGraphics / AppKit menu bar speed meter renderer for FluxBar
-/// Conforms strictly to the 4 Dynamic States spec:
-/// 1. IDLE (Both Dimmed 40%):           ↑ 0.0 KB/s (Dim)    ↓ 0.0 KB/s (Dim)
-/// 2. DOWNLOADING (Bottom Bright 100%):  ↑ 0.0 KB/s (Dim)    ↓ 24.8 MB/s (Bright)
-/// 3. UPLOADING (Top Bright 100%):      ↑ 4.2 MB/s (Bright) ↓ 0.0 KB/s (Dim)
-/// 4. FULL TRAFFIC (Both Bright 100%):   ↑ 18.5 MB/s (Bright) ↓ 112.0 MB/s (Bright)
+/// A template image gives macOS control of light/dark menu-bar contrast.
 public enum FluxSpeedMenuBarRenderer {
+    public static let canvasSize = NSSize(width: 72, height: 22)
     public struct FormattedSpeedState: Equatable, Sendable {
         public let uploadValue: String
         public let uploadUnit: String
@@ -15,155 +11,48 @@ public enum FluxSpeedMenuBarRenderer {
         public let downloadValue: String
         public let downloadUnit: String
         public let isDownloadDimmed: Bool
-
-        public init(
-            uploadValue: String,
-            uploadUnit: String,
-            isUploadDimmed: Bool,
-            downloadValue: String,
-            downloadUnit: String,
-            isDownloadDimmed: Bool
-        ) {
-            self.uploadValue = uploadValue
-            self.uploadUnit = uploadUnit
-            self.isUploadDimmed = isUploadDimmed
-            self.downloadValue = downloadValue
-            self.downloadUnit = downloadUnit
-            self.isDownloadDimmed = isDownloadDimmed
+        public init(uploadValue: String, uploadUnit: String, isUploadDimmed: Bool,
+                    downloadValue: String, downloadUnit: String, isDownloadDimmed: Bool) {
+            self.uploadValue = uploadValue; self.uploadUnit = uploadUnit; self.isUploadDimmed = isUploadDimmed
+            self.downloadValue = downloadValue; self.downloadUnit = downloadUnit; self.isDownloadDimmed = isDownloadDimmed
         }
     }
-
-    /// Formats live raw byte rates into the 3-column components
-    public static func format(uploadBytes: Double, downloadBytes: Double) -> FormattedSpeedState {
-        let (upVal, upUnit, upDim) = formatRate(uploadBytes)
-        let (downVal, downUnit, downDim) = formatRate(downloadBytes)
-        return FormattedSpeedState(
-            uploadValue: upVal,
-            uploadUnit: upUnit,
-            isUploadDimmed: upDim,
-            downloadValue: downVal,
-            downloadUnit: downUnit,
-            isDownloadDimmed: downDim
-        )
+    public static func format(uploadBytes: Double, downloadBytes: Double, useBits: Bool = false) -> FormattedSpeedState {
+        let up = formatRate(uploadBytes, useBits: useBits)
+        let down = formatRate(downloadBytes, useBits: useBits)
+        return FormattedSpeedState(uploadValue: up.value, uploadUnit: up.unit, isUploadDimmed: up.isDimmed,
+            downloadValue: down.value, downloadUnit: down.unit, isDownloadDimmed: down.isDimmed)
     }
-
-    public static func formatRate(_ bytesPerSec: Double) -> (value: String, unit: String, isDimmed: Bool) {
-        if bytesPerSec <= 0.0 {
-            return ("0.0", "KB/s", true)
-        }
-        let kb = bytesPerSec / 1024.0
-        if kb < 0.05 {
-            return ("0.0", "KB/s", true)
-        } else if kb < 1000.0 {
-            return (String(format: "%.1f", kb), "KB/s", false)
-        }
-        let mb = kb / 1024.0
-        if mb < 1000.0 {
-            return (String(format: "%.1f", mb), "MB/s", false)
-        }
-        let gb = mb / 1024.0
-        return (String(format: "%.1f", gb), "GB/s", false)
+    public static func formatRate(_ bytesPerSec: Double, useBits: Bool = false) -> (value: String, unit: String, isDimmed: Bool) {
+        let base = useBits ? 1000.0 : 1024.0
+        let units = useBits ? ["Kb/s", "Mb/s", "Gb/s", "Tb/s"] : ["KB/s", "MB/s", "GB/s", "TB/s"]
+        guard bytesPerSec.isFinite, bytesPerSec > 0 else { return ("0.0", units[0], true) }
+        var value = bytesPerSec / base * (useBits ? 8 : 1)
+        var index = 0
+        while (value * 10).rounded() >= 10_000 && index < units.count - 1 { value /= base; index += 1 }
+        let rounded = (min(value, 999.9) * 10).rounded() / 10
+        return (String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), rounded), units[index], rounded == 0)
     }
-
-    /// Renders a template NSImage matching the pixel-perfect layout spec:
-    /// - Canvas: 58 pt wide × 22 pt high (standard macOS menu bar height)
-    /// - Column 1: Arrows (`↑`/`↓`) | Width: 10 pt | Center (x: 2pt) | 8.5pt Heavy
-    /// - Column 2: Numbers (`0.0`-`999`) | Width: 26 pt | Right-Aligned | 9.0pt Monospaced Tabular
-    /// - Column 3: Units (`KB/s`, `MB/s`) | Width: 20 pt | Left (x: 37pt) | 8.5pt Medium
-    /// - Row 1 (Top — Upload): y: 1pt | Dims to 40% at 0.0 KB/s
-    /// - Row 2 (Bottom — Download): y: 11pt | Dims to 40% at 0.0 KB/s
     public static func renderImage(for state: FormattedSpeedState) -> NSImage {
-        let canvasSize = NSSize(width: 58.0, height: 22.0)
-
         let image = NSImage(size: canvasSize, flipped: true) { _ in
-            // Row 1: Upload (y: 1.0)
-            renderRow(
-                arrow: "↑",
-                value: state.uploadValue,
-                unit: state.uploadUnit,
-                isDimmed: state.isUploadDimmed,
-                rowY: 1.0
-            )
-
-            // Row 2: Download (y: 11.0)
-            renderRow(
-                arrow: "↓",
-                value: state.downloadValue,
-                unit: state.downloadUnit,
-                isDimmed: state.isDownloadDimmed,
-                rowY: 11.0
-            )
-
+            renderRow(arrow: "↑", value: state.uploadValue, unit: state.uploadUnit, isDimmed: state.isUploadDimmed, y: 1)
+            renderRow(arrow: "↓", value: state.downloadValue, unit: state.downloadUnit, isDimmed: state.isDownloadDimmed, y: 11)
             return true
         }
-
         image.isTemplate = true
+        image.accessibilityDescription = "Upload \(state.uploadValue) \(state.uploadUnit), download \(state.downloadValue) \(state.downloadUnit)"
         return image
     }
-
-    private static func renderRow(
-        arrow: String,
-        value: String,
-        unit: String,
-        isDimmed: Bool,
-        rowY: CGFloat
-    ) {
-        let alpha: CGFloat = isDimmed ? 0.40 : 1.00
-        let textColor = NSColor.black.withAlphaComponent(alpha)
-        let rowHeight: CGFloat = 10.0
-
-        // Column 1: Arrow (`↑`/`↓`) — 10 pt, Center at x: 2pt, 8.5pt Heavy
-        let arrowStyle = NSMutableParagraphStyle()
-        arrowStyle.alignment = .center
-        let arrowFont = NSFont.systemFont(ofSize: 8.5, weight: .heavy)
-        let arrowAttrs: [NSAttributedString.Key: Any] = [
-            .font: arrowFont,
-            .foregroundColor: textColor,
-            .paragraphStyle: arrowStyle
-        ]
-        let arrowSize = (arrow as NSString).size(withAttributes: arrowAttrs)
-        let arrowRect = CGRect(
-            x: 2.0,
-            y: rowY + (rowHeight - arrowSize.height) / 2.0,
-            width: 10.0,
-            height: arrowSize.height
-        )
-        (arrow as NSString).draw(in: arrowRect, withAttributes: arrowAttrs)
-
-        // Column 2: Number — 26 pt, Right-Aligned ending at x: 36pt, 9.0pt Monospaced Tabular
-        let numStyle = NSMutableParagraphStyle()
-        numStyle.alignment = .right
-        let numFont = NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .medium)
-        let numAttrs: [NSAttributedString.Key: Any] = [
-            .font: numFont,
-            .foregroundColor: textColor,
-            .paragraphStyle: numStyle
-        ]
-        let numSize = (value as NSString).size(withAttributes: numAttrs)
-        let numRect = CGRect(
-            x: 10.0,
-            y: rowY + (rowHeight - numSize.height) / 2.0,
-            width: 26.0,
-            height: numSize.height
-        )
-        (value as NSString).draw(in: numRect, withAttributes: numAttrs)
-
-        // Column 3: Unit — 20 pt, Left-Aligned starting at x: 37pt, 8.5pt Medium
-        let unitStyle = NSMutableParagraphStyle()
-        unitStyle.alignment = .left
-        let unitFont = NSFont.systemFont(ofSize: 8.5, weight: .medium)
-        let unitAttrs: [NSAttributedString.Key: Any] = [
-            .font: unitFont,
-            .foregroundColor: textColor,
-            .paragraphStyle: unitStyle
-        ]
-        let unitSize = (unit as NSString).size(withAttributes: unitAttrs)
-        let unitRect = CGRect(
-            x: 37.0,
-            y: rowY + (rowHeight - unitSize.height) / 2.0,
-            width: 20.0,
-            height: unitSize.height
-        )
-        (unit as NSString).draw(in: unitRect, withAttributes: unitAttrs)
+    private static func renderRow(arrow: String, value: String, unit: String, isDimmed: Bool, y: CGFloat) {
+        let color = NSColor.black.withAlphaComponent(isDimmed ? 0.60 : 1)
+        func draw(_ text: String, x: CGFloat, width: CGFloat, font: NSFont, alignment: NSTextAlignment) {
+            let style = NSMutableParagraphStyle(); style.alignment = alignment
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: style]
+            let height = (text as NSString).size(withAttributes: attributes).height
+            (text as NSString).draw(in: NSRect(x: x, y: y + (10 - height) / 2, width: width, height: height), withAttributes: attributes)
+        }
+        draw(arrow, x: 0, width: 10, font: .systemFont(ofSize: 9, weight: .semibold), alignment: .center)
+        draw(value, x: 10, width: 32, font: .monospacedDigitSystemFont(ofSize: 9, weight: .medium), alignment: .right)
+        draw(unit, x: 45, width: 27, font: .systemFont(ofSize: 8.5, weight: .medium), alignment: .left)
     }
 }

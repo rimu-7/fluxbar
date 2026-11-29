@@ -8,6 +8,7 @@ public struct ClipItem: Codable, FetchableRecord, PersistableRecord, TableRecord
     public var id: Int64?
     public var content: String
     public var contentHash: String
+    public var byteSize: Int64
     public var charCount: Int
     public var lineCount: Int
     public var sourceAppBundleId: String?
@@ -22,10 +23,31 @@ public struct ClipItem: Codable, FetchableRecord, PersistableRecord, TableRecord
     public var createdAt: Date
     public var updatedAt: Date
 
+    enum CodingKeys: String, CodingKey {
+        case id
+        case content
+        case contentHash
+        case byteSize = "byte_size"
+        case charCount
+        case lineCount
+        case sourceAppBundleId
+        case sourceAppName
+        case copyCount
+        case isPinned
+        case formatType
+        case rtfData
+        case htmlContent
+        case fileURL
+        case thumbnailFilename
+        case createdAt
+        case updatedAt
+    }
+
     public init(
         id: Int64? = nil,
         content: String,
         contentHash: String? = nil,
+        byteSize: Int64? = nil,
         charCount: Int? = nil,
         lineCount: Int? = nil,
         sourceAppBundleId: String? = nil,
@@ -43,6 +65,7 @@ public struct ClipItem: Codable, FetchableRecord, PersistableRecord, TableRecord
         self.id = id
         self.content = content
         self.contentHash = contentHash ?? Self.computeHash(for: content)
+        self.byteSize = byteSize ?? Int64(content.utf8.count)
         self.charCount = charCount ?? content.count
         self.lineCount = lineCount ?? Self.computeLineCount(for: content)
         self.sourceAppBundleId = sourceAppBundleId
@@ -80,20 +103,7 @@ public struct ClipItem: Codable, FetchableRecord, PersistableRecord, TableRecord
     }
 
     public var isCodeSnippet: Bool {
-        if formatType == "code" { return true }
-        // Heuristic detection based on multiple lines, typical code characters/keywords
-        if lineCount > 1 {
-            let codeIndicators = ["{", "}", "func ", "def ", "class ", "import ", "const ", "let ", "var ", "return ", "if (", "=>", "://", "</", "/>", "SELECT ", "CREATE "]
-            for indicator in codeIndicators {
-                if content.contains(indicator) {
-                    return true
-                }
-            }
-            if content.hasPrefix("    ") || content.hasPrefix("\t") {
-                return true
-            }
-        }
-        return false
+        formatType == "code"
     }
 
     public var isDocument: Bool {
@@ -122,9 +132,7 @@ public struct ClipItem: Codable, FetchableRecord, PersistableRecord, TableRecord
     }
 
     public var relativeTimeText: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: updatedAt, relativeTo: Date())
+        ClipFormatting.relativeTime(updatedAt)
     }
 
     public enum Columns {

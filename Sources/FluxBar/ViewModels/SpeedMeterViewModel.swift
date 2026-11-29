@@ -16,6 +16,7 @@ public final class SpeedMeterViewModel: ObservableObject {
     @Published public var interfaceInfo: NetworkInterfaceInfo = NetworkInterfaceInfo()
     @Published public var isSpeedMeterEnabled: Bool = true
     @Published public var showingSettings: Bool = false
+    @Published public private(set) var samplingError: String?
 
     private let monitor: NetworkSpeedMonitor
     private let dbManager: DatabaseManager
@@ -32,6 +33,10 @@ public final class SpeedMeterViewModel: ObservableObject {
         self.todayUsage = monitor.todayUsage
         self.sessionUsage = monitor.sessionUsage
         self.interfaceInfo = monitor.interfaceInfo
+        let settings = (try? databaseManager.fetchSettings()) ?? .default
+        self.isSpeedMeterEnabled = settings.isSpeedMeterEnabled
+        monitor.configure(enabled: settings.isSpeedMeterEnabled, interval: settings.networkRefreshSeconds,
+                          meterVisible: settings.showInMenuBar && settings.showNetworkModule)
 
         // Forward monitor published updates
         monitor.$currentSpeed
@@ -54,6 +59,8 @@ public final class SpeedMeterViewModel: ObservableObject {
             .receive(on: RunLoop.main)
             .assign(to: &$interfaceInfo)
 
+        monitor.$samplingError.receive(on: RunLoop.main).assign(to: &$samplingError)
+
         setupSettingsObservation()
     }
 
@@ -69,7 +76,8 @@ public final class SpeedMeterViewModel: ObservableObject {
                     if self.isSpeedMeterEnabled != newSettings.isSpeedMeterEnabled {
                         self.isSpeedMeterEnabled = newSettings.isSpeedMeterEnabled
                     }
-                    self.monitor.setMeterVisible(newSettings.isSpeedMeterEnabled)
+                    self.monitor.configure(enabled: newSettings.isSpeedMeterEnabled, interval: newSettings.networkRefreshSeconds,
+                                           meterVisible: newSettings.showInMenuBar && newSettings.showNetworkModule)
                 }
             }
         )

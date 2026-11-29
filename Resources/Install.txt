@@ -6,19 +6,22 @@ Install FluxBar
 
 Everything is set up inside the app. Terminal and the curl installer are not required.
 
-Battery limit: open Battery, choose Enable if shown, and approve the macOS administrator
-dialog. If Update is shown after upgrading FluxBar, choose it to update battery controls.
+Battery limit: open Control Center > Battery, choose Set up battery controls if shown,
+and approve the macOS administrator dialog. Use Repair / update controls when offered
+after upgrading FluxBar.
 On supported Macs that use the macOS charge limit, no helper setup is needed.
 Charging capabilities and available limits depend on your Mac and macOS version.
 
-Start at login: open FluxBar Settings and turn on Start at Login.
-Update: open Settings and choose Check Now, or replace FluxBar using a newer DMG.
-Caffeine: open the Caffeine tab after Speed and turn on Keep awake.
+Start at login: open Control Center > Appearance > Launch at Login.
+Update: open Appearance and choose Check for updates, or use a newer DMG.
+Caffeine: open the Caffeine sidebar page and turn on Keep display awake.
+Menu bar icons: choose which icons appear in Appearance. Caffeine appears in orange
+only during an active session. The menu bar overview opens without raising the app window.
 
 If macOS blocks an unnotarized release, open System Settings > Privacy & Security and
 choose Open Anyway for FluxBar. Apple-signed, notarized releases do not need this step.
 
 To remove FluxBar, first turn off the charge limit and choose Remove Battery Helper
-if shown in Settings. Turn off Start at Login, quit FluxBar, then move it to Trash.
+if shown in Battery. Turn off Launch at Login in Appearance, quit FluxBar, then move it to Trash.
 
 Help and releases: https://github.com/rimu-7/fluxbar/releases

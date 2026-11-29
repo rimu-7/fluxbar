@@ -80,6 +80,11 @@ let package = Package(
             path: "Tests/ClipCoreTests"
         ),
         .testTarget(
+            name: "FluxBarTests",
+            dependencies: ["FluxBar"],
+            path: "Tests/FluxBarTests"
+        ),
+        .testTarget(
             name: "NetCoreTests",
             dependencies: [
                 "NetCore"

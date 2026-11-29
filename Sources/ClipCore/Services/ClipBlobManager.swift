@@ -37,22 +37,24 @@ public final class ClipBlobManager: @unchecked Sendable {
     }
 
     /// Stores a payload if it exceeds threshold, returning `blob://<hash>` reference, or nil if <= threshold
-    public func storeBlobIfExceedsThreshold(data: Data) -> String? {
+    public func storeBlobIfExceedsThreshold(data: Data) throws -> String? {
         guard data.count > Self.blobThresholdBytes else {
             return nil
         }
-        return storeBlob(data: data)
+        return try storeBlob(data: data)
     }
 
     /// Stores data with SHA-256 content addressing and AES-GCM encryption, returning `blob://<hash>` reference
-    public func storeBlob(data: Data) -> String {
+    public func storeBlob(data: Data) throws -> String {
         createDirectoryIfNeeded()
         let hash = Self.computeHash(data: data)
         let fileURL = blobsDirectoryURL.appendingPathComponent("\(hash).bin")
 
         if !fileManager.fileExists(atPath: fileURL.path) {
-            let payloadToStore = (try? ClipEncryptionManager.shared.encrypt(data: data)) ?? data
-            try? payloadToStore.write(to: fileURL, options: .atomic)
+            let encrypted = try ClipEncryptionManager.shared.encrypt(data: data)
+            let payloadToStore = Data("FBC1".utf8) + encrypted
+            try payloadToStore.write(to: fileURL, options: .atomic)
+            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         }
 
         return "blob://\(hash)"
@@ -71,7 +73,13 @@ public final class ClipBlobManager: @unchecked Sendable {
         guard let rawData = try? Data(contentsOf: fileURL) else {
             return nil
         }
-        return ClipEncryptionManager.shared.decryptSafely(data: rawData)
+        if rawData.starts(with: Data("FBC1".utf8)) {
+            return try? ClipEncryptionManager.shared.decrypt(data: rawData.dropFirst(4))
+        }
+        // Existing releases stored either raw or unframed encrypted payloads.
+        if let data = try? ClipEncryptionManager.shared.decrypt(data: rawData) { return data }
+        let knownRaw = rawData.starts(with: [0x89, 0x50, 0x4e, 0x47]) || rawData.starts(with: [0x49, 0x49, 0x2a, 0x00]) || rawData.starts(with: [0x4d, 0x4d, 0x00, 0x2a]) || rawData.starts(with: Data("{\\rtf".utf8))
+        return knownRaw ? rawData : nil
     }
 
     /// Deletes a blob given its reference

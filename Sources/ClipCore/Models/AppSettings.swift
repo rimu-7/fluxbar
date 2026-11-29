@@ -19,6 +19,23 @@ public struct AppSettings: Codable, FetchableRecord, PersistableRecord, TableRec
     /// Battery charge threshold limit (e.g. 80%)
     public var batteryChargeLimit: Int
 
+    public var showInMenuBar: Bool = true
+    public var showDockWhenOpen: Bool = true
+    public var showClipboardModule: Bool = true
+    public var showNetworkModule: Bool = true
+    public var showBatteryModule: Bool = true
+    public var showCaffeineModule: Bool = true
+    public var moduleOrder: String = "Clipboard,Battery,Speed,Caffeine"
+    public var networkRefreshSeconds: Double = 1
+    public var networkUseBits: Bool = false
+    public var isCaffeineEnabled: Bool = true
+    public var caffeineMinutes: Int = 60
+    public var caffeineLowBattery: Int = 20
+    public var maxClipMegabytes: Int = 0
+    public var ignoredBundleIDs: String = "com.apple.keychainaccess,com.1password.1password,com.agilebits.onepassword7,com.bitwarden.desktop,org.keepassxc.keepassxc"
+    public var shortcutKeyCode: Int = 49
+    public var shortcutModifiers: Int = 2304
+
     public init(
         id: Int64 = primaryKeyId,
         maxHistory: Int = 1000,

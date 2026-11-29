@@ -13,13 +13,14 @@ Use GitHub's [private vulnerability reporting](https://github.com/rimu-7/fluxbar
 
 ## Setting up
 
-You need macOS 13+ and Xcode 15+ (or the Swift 5.9+ Command Line Tools).
+The app targets macOS 13+. CI uses Xcode 26.3 on macOS 15 Intel runners so universal releases include native macOS 26 Liquid Glass support. Run the Swift Testing suite with Swift 6+ (Xcode 16+ or current Command Line Tools); the bundled test runtime may require macOS 14 or newer.
 
 ```bash
 git clone https://github.com/rimu-7/fluxbar.git
 cd fluxbar
 make build    # debug build
-make test     # run the tests
+make test     # run the discovered Swift Testing suite
+make dev      # launch a local signed debug .app with Control Center
 make run      # start the menu bar app from the terminal (Ctrl+C to quit)
 make preview  # start the app and open its popover immediately
 ```
@@ -73,12 +74,15 @@ CI builds and tests every PR.
 
 ## Releasing (maintainers)
 
-1. Bump `version` in `Sources/ClipCore/FluxBarInfo.swift`.
-2. Commit, then tag and push: `git tag v1.2.0 && git push origin v1.2.0`.
-3. GitHub Actions builds the universal app and publishes `FluxBar.zip` and `FluxBar.dmg`.
+1. Bump `version` in `Sources/ClipCore/FluxBarInfo.swift` and write `docs/releases/v<VERSION>.md`, starting with `# FluxBar <VERSION>`.
+2. Run `bash scripts/check-release.sh`, `make test`, `python3 Tests/ReleaseScripts/test_release_scripts.py -v`, and `make app`. Verify the result with `bash scripts/verify-release.sh` (`UNIVERSAL=1` for a universal build).
+3. Commit and push `main`, then wait for CI to pass. Tag that verified commit and push the tag, for example: `git tag v1.3.0 && git push origin v1.3.0`.
+4. GitHub Actions builds and verifies the universal app, ZIP, DMG and checksum files. It uploads all four assets to a draft release before publishing your versioned notes.
    Installed copies pick it up within a day through the in-app updater.
    Keep the asset names `FluxBar.zip` and `FluxBar.zip.sha256`: the in-app updater looks for them.
    A tag with a suffix (`v1.3.0-beta.1`) is published as a pre-release, which the updater skips.
+
+Manual Release workflow runs on branches build downloadable artifacts without publishing. Published releases are preserved on reruns; failed draft uploads can be retried. Both CI and Release use `scripts/verify-release.sh` to check the bundle, both CPU architectures, checksums, ZIP contents and mounted-DMG installation.
 
 The packaging jobs mount the DMG read-only, copy the app into a directory with spaces,
 verify its signature and bundled resources, and launch its non-invasive installation check.

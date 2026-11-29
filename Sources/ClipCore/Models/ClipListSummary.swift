@@ -11,6 +11,7 @@ public protocol ClipPresentable: Identifiable, Sendable {
     var sourceAppName: String? { get }
     var isPinned: Bool { get }
     var copyCount: Int { get }
+    var byteSize: Int64 { get }
     var charCount: Int { get }
     var lineCount: Int { get }
     var createdAt: Date { get }
@@ -36,12 +37,30 @@ public struct ClipListSummary: Codable, FetchableRecord, PersistableRecord, Tabl
     public let sourceAppName: String?
     public let isPinned: Bool
     public let copyCount: Int
+    public let byteSize: Int64
     public let charCount: Int
     public let lineCount: Int
     public let createdAt: Date
     public let updatedAt: Date
     public let thumbnailFilename: String?
     public let fileURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case previewText
+        case formatType
+        case sourceAppBundleId
+        case sourceAppName
+        case isPinned
+        case copyCount
+        case byteSize = "byte_size"
+        case charCount
+        case lineCount
+        case createdAt
+        case updatedAt
+        case thumbnailFilename
+        case fileURL
+    }
 
     public init(
         id: Int64?,
@@ -51,6 +70,7 @@ public struct ClipListSummary: Codable, FetchableRecord, PersistableRecord, Tabl
         sourceAppName: String? = nil,
         isPinned: Bool = false,
         copyCount: Int = 1,
+        byteSize: Int64? = nil,
         charCount: Int = 0,
         lineCount: Int = 1,
         createdAt: Date = Date(),
@@ -65,6 +85,7 @@ public struct ClipListSummary: Codable, FetchableRecord, PersistableRecord, Tabl
         self.sourceAppName = sourceAppName
         self.isPinned = isPinned
         self.copyCount = copyCount
+        self.byteSize = byteSize ?? Int64(previewText.utf8.count)
         self.charCount = charCount
         self.lineCount = lineCount
         self.createdAt = createdAt
@@ -90,8 +111,6 @@ public struct ClipListSummary: Codable, FetchableRecord, PersistableRecord, Tabl
     }
 
     public var relativeTimeText: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: updatedAt, relativeTo: Date())
+        ClipFormatting.relativeTime(updatedAt)
     }
 }

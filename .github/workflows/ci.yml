@@ -19,7 +19,6 @@ on:
 permissions:
   contents: read
 
-# A new push to the same branch or PR cancels the run that's still going.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -27,15 +26,17 @@ concurrency:
 jobs:
   test:
     name: Build and test
-    # Avoid the constrained ARM64 hosted-runner pool selected by macos-15.
     runs-on: macos-15-intel
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-
-      - name: Show toolchain
-        run: swift --version
-
+      - name: Show pinned toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
@@ -43,23 +44,27 @@ jobs:
             .build/checkouts
             .build/repositories
             ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
-
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
       - name: Build
-        run: swift build --build-tests
-
+        run: make build
       - name: Test
-        run: swift test --skip-build
+        run: make test
 
   package:
     name: Package app
     needs: test
     runs-on: macos-15-intel
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      UNIVERSAL: "1"
     steps:
       - uses: actions/checkout@v4
-
+      - name: Show pinned toolchain
+        run: xcodebuild -version
+      - name: Validate release metadata
+        run: bash scripts/check-release.sh
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
@@ -67,59 +72,35 @@ jobs:
             .build/checkouts
             .build/repositories
             ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
-
-      - name: Build FluxBar.app, zip and dmg
-        env:
-          UNIVERSAL: "1"
-        run: scripts/build-app.sh
-
-      # Verify the graphical installer and in-app update payload.
-      - name: Verify the app bundle
-        run: |
-          set -euo pipefail
-          APP=dist/FluxBar.app
-          VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/ClipCore/FluxBarInfo.swift)"
-
-          codesign --verify --deep --strict "$APP"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = "com.fluxbar.FluxBar"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$VERSION"
-          for bin in FluxBar flux clip com.fluxbar.powerd; do
-            test -x "$APP/Contents/MacOS/$bin"
-            ARCHS="$(lipo -archs "$APP/Contents/MacOS/$bin")"
-            [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || { echo "::error::$bin is not universal ($ARCHS)"; exit 1; }
-          done
-          test "$("$APP/Contents/MacOS/flux" --version)" = "$VERSION"
-
-          cd dist
-          shasum -a 256 -c FluxBar.zip.sha256
-          shasum -a 256 -c FluxBar.dmg.sha256
-          hdiutil verify FluxBar.dmg
-          ditto -x -k FluxBar.zip unzipped
-          codesign --verify --deep --strict unzipped/FluxBar.app
-
-      - name: Test graphical DMG installation
-        run: bash scripts/verify-dmg.sh
-
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build universal app, ZIP and DMG
+        run: bash scripts/build-app.sh
+      - name: Verify bundles, archives and graphical installation
+        run: bash scripts/verify-release.sh
       - uses: actions/upload-artifact@v4
         with:
           name: FluxBar-${{ github.sha }}
           path: |
             dist/FluxBar.zip
+            dist/FluxBar.zip.sha256
             dist/FluxBar.dmg
+            dist/FluxBar.dmg.sha256
           if-no-files-found: error
           retention-days: 7
 
   scripts:
-    name: Check shell scripts
+    name: Check release metadata and shell scripts
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-
       - name: Syntax
-        run: for f in scripts/*.sh; do bash -n "$f"; done
-
+        run: |
+          for file in scripts/*.sh scripts/swiftc-manifest; do bash -n "$file"; done
       - name: ShellCheck
-        run: shellcheck --severity=error scripts/*.sh
+        run: shellcheck --severity=error scripts/*.sh scripts/swiftc-manifest
+      - name: Release metadata
+        run: bash scripts/check-release.sh
+      - name: Test release publishing safeguards
+        run: python3 Tests/ReleaseScripts/test_release_scripts.py -v

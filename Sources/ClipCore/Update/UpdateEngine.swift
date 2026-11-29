@@ -75,22 +75,36 @@ public enum AppVersion {
         return v
     }
 
-    /// Numeric parts of a version, ignoring any "-beta" / "+build" suffix: "1.10.0-rc1" → [1, 10, 0].
-    static func components(_ version: String) -> [Int] {
-        let core = normalized(version).split(whereSeparator: { $0 == "-" || $0 == "+" }).first.map(String.init) ?? ""
-        return core.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+    private struct Parsed {
+        let numbers: [Int]
+        let prerelease: [String]
     }
-
-    /// True when `candidate` is a higher version than `current` ("1.10.0" > "1.9.9", "1.2" == "1.2.0").
+    private static func parse(_ value: String) -> Parsed? {
+        let version = normalized(value).split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false)[0]
+        let pieces = version.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        let raw = pieces[0].split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...3).contains(raw.count), raw.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) && Int($0) != nil }) else { return nil }
+        let pre = pieces.count == 2 ? pieces[1].split(separator: ".", omittingEmptySubsequences: false).map(String.init) : []
+        guard pre.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } }) else { return nil }
+        return Parsed(numbers: raw.map { Int($0)! }, prerelease: pre)
+    }
     public static func isNewer(_ candidate: String, than current: String) -> Bool {
-        let a = components(candidate), b = components(current)
-        for i in 0..<max(a.count, b.count) {
-            let x = i < a.count ? a[i] : 0
-            let y = i < b.count ? b[i] : 0
+        guard let a = parse(candidate), let b = parse(current) else { return false }
+        for i in 0..<max(a.numbers.count, b.numbers.count) {
+            let x = i < a.numbers.count ? a.numbers[i] : 0
+            let y = i < b.numbers.count ? b.numbers[i] : 0
             if x != y { return x > y }
         }
-        return false
+        if a.prerelease.isEmpty != b.prerelease.isEmpty { return a.prerelease.isEmpty }
+        for (x, y) in zip(a.prerelease, b.prerelease) where x != y {
+            if let nx = Int(x), let ny = Int(y) { return nx > ny }
+            if Int(x) != nil { return false }
+            if Int(y) != nil { return true }
+            return x > y
+        }
+        return a.prerelease.count > b.prerelease.count
     }
+
 }
 
 // MARK: - Errors
@@ -180,9 +194,11 @@ public enum UpdateEngine {
     public static func update(from release: GitHubRelease, currentVersion: String) throws -> AvailableUpdate? {
         guard !release.draft, !release.prerelease,
               AppVersion.isNewer(release.tagName, than: currentVersion) else { return nil }
-        guard let zip = release.asset(named: zipAssetName) else { throw UpdateError.missingAsset(zipAssetName) }
+        guard let zip = release.asset(named: zipAssetName)
+                ?? release.asset(named: "FluxBar-update.zip")
+                ?? release.asset(named: "FluxBar.dmg") else { throw UpdateError.missingAsset("FluxBar.zip or FluxBar.dmg") }
         return AvailableUpdate(release: release, currentVersion: AppVersion.normalized(currentVersion),
-                               zip: zip, checksum: release.asset(named: checksumAssetName))
+                               zip: zip, checksum: release.asset(named: zip.name + ".sha256"))
     }
 
     /// Checks GitHub. Nil when already up to date.
@@ -213,7 +229,7 @@ public enum UpdateEngine {
             }
 
             // 2. The app.
-            let zipURL = workDir.appendingPathComponent(zipAssetName)
+            let zipURL = workDir.appendingPathComponent(update.zip.name)
             try await Downloader.download(update.zip.browserDownloadURL, to: zipURL,
                                           maxBytes: maxDownloadBytes, progress: progress)
 
@@ -224,11 +240,26 @@ public enum UpdateEngine {
 
             // 4. Unpack with ditto, which keeps the code signature and extended attributes intact.
             let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
-            try run("/usr/bin/ditto", ["-x", "-k", zipURL.path, extractDir.path], error: .extractionFailed)
+            if update.zip.name.lowercased().hasSuffix(".dmg") {
+                let mount = workDir.appendingPathComponent("mounted")
+                try run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, zipURL.path], error: .extractionFailed)
+                defer { try? run("/usr/bin/hdiutil", ["detach", mount.path], error: .extractionFailed) }
+                try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
+                try run("/usr/bin/ditto", [mount.appendingPathComponent("FluxBar.app").path, extractDir.appendingPathComponent("FluxBar.app").path], error: .extractionFailed)
+            } else {
+                try run("/usr/bin/ditto", ["-x", "-k", zipURL.path, extractDir.path], error: .extractionFailed)
+            }
             try? FileManager.default.removeItem(at: zipURL)
 
             let app = extractDir.appendingPathComponent("FluxBar.app", isDirectory: true)
-            try validate(app: app, expectedBundleID: expectedBundleID, expectedVersion: update.version)
+            do {
+                try validate(app: app, expectedBundleID: expectedBundleID, expectedVersion: update.version)
+            } catch {
+                // Re-sign only an integrity-checked ad-hoc build. Never weaken a Developer ID requirement.
+                guard currentTeamIdentifier() == nil, expectedHash != nil else { throw error }
+                try run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app.path], error: .invalidApp("ad-hoc signing failed"))
+                try validate(app: app, expectedBundleID: expectedBundleID, expectedVersion: update.version)
+            }
             return PreparedUpdate(app: app, workDirectory: workDir, version: update.version)
         } catch {
             try? FileManager.default.removeItem(at: workDir)
@@ -268,6 +299,9 @@ public enum UpdateEngine {
             throw UpdateError.invalidApp("version \(version) doesn't match the release")
         }
 
+        for tool in ["FluxBar", "flux", "clip", "com.fluxbar.powerd"] {
+            guard FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/" + tool).path) else { throw UpdateError.invalidApp("missing executable: " + tool) }
+        }
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &staticCode) == errSecSuccess, let staticCode else {
             throw UpdateError.invalidApp("no code signature")
@@ -360,7 +394,9 @@ public enum UpdateEngine {
     # FluxBar updater: replaces FluxBar.app once FluxBar has quit, then relaunches it.
     set -u
     PID="$1"; NEW="$2"; DEST="$3"; RELAUNCH="$4"; WORK="$5"
-    exec >>"$WORK/update.log" 2>&1
+    LOGDIR="$HOME/Library/Logs/FluxBar"
+    mkdir -p "$LOGDIR"
+    exec >>"$LOGDIR/update.log" 2>&1
     echo "$(date '+%F %T') updating $DEST"
 
     # 1. Wait (up to 30 s) for FluxBar to quit.
@@ -375,16 +411,24 @@ public enum UpdateEngine {
       fi
     fi
 
+    # Stage beside the destination on the same volume before touching the running installation.
+    STAGED="${DEST%.app}.staged-$$.app"
+    if ! ditto "$NEW" "$STAGED"; then
+      rm -rf "$STAGED"
+      echo "could not stage the update; original app is unchanged"
+      exit 1
+    fi
     # 2. Move the old app aside, but keep it until the new one is in place.
     BACKUP="${DEST%.app}.previous-$$.app"
     if [ -e "$DEST" ] && ! mv "$DEST" "$BACKUP"; then
       echo "could not move the old app"
+      rm -rf "$STAGED"
       [ "$RELAUNCH" = "1" ] && open "$DEST"
       exit 1
     fi
 
     # 3. Move the new app in. On failure put the old one back.
-    if ! mv "$NEW" "$DEST"; then
+    if ! mv "$STAGED" "$DEST"; then
       echo "could not install the new app; restoring the old one"
       [ -e "$BACKUP" ] && mv "$BACKUP" "$DEST"
       [ "$RELAUNCH" = "1" ] && open "$DEST"
@@ -398,6 +442,15 @@ public enum UpdateEngine {
       mv "$BACKUP" "$TRASHED" 2>/dev/null || rm -rf "$BACKUP"
     fi
 
+    # Repair existing FluxBar CLI links without replacing unrelated executables.
+    for BIN in /usr/local/bin /opt/homebrew/bin "$HOME/.local/bin"; do
+      for TOOL in flux clip; do
+        LINK="$BIN/$TOOL"
+        if [ -L "$LINK" ] && [[ "$(readlink "$LINK")" == *FluxBar.app/Contents/MacOS/* ]]; then
+          ln -sf "$DEST/Contents/MacOS/$TOOL" "$LINK" || echo "could not repair $LINK"
+        fi
+      done
+    done
     # 5. Relaunch and clean up.
     [ "$RELAUNCH" = "1" ] && open "$DEST"
     echo "done"

@@ -14,6 +14,8 @@
 
 [**Download FluxBar.dmg**](https://github.com/rimu-7/fluxbar/releases/latest/download/FluxBar.dmg)
 
+[What's new in 1.3.0](docs/releases/v1.3.0.md)
+
 </div>
 
 ## Install with Finder
@@ -23,7 +25,7 @@ Requires macOS 13 Ventura or newer. Release DMGs support Apple Silicon and Intel
 1. Download **FluxBar.dmg** from [Releases](https://github.com/rimu-7/fluxbar/releases).
 2. Open the disk image and drag **FluxBar.app** onto **Applications**.
 3. Eject the disk image, then open **FluxBar** from Applications.
-4. Look for the clipboard and speed icons in your menu bar. FluxBar opens its popover on first launch; it has no main window or Dock icon.
+4. Click a FluxBar menu bar icon for quick controls. Open the full **Control Center** with the window button, by reopening FluxBar from Applications, or with `flux open`. A Dock icon is optional while the Control Center is open.
 
 **The DMG includes everything needed for graphical use. No Terminal, curl installer, Homebrew or separate helper download is required.**
 
@@ -46,17 +48,34 @@ A battery charge limit continues working when FluxBar is closed. Caffeine ends w
 
 ### Start at login
 
-Open **Settings → Start at Login**. If macOS asks for approval, enable FluxBar in **System Settings → General → Login Items**.
+Open **Control Center → Appearance → Launch at Login**. The app shows the live macOS state, including pending approval and registration errors. **Open Login Items** goes directly to approval settings. If native registration is rejected in your environment, **Install LaunchAgent Fallback** creates an entry for the next login. `flux autostart on|off|status` uses the same app-owned manager.
 
 ## Features
+
+### Control Center and visibility
+
+A translucent native window with semantic colors and Liquid Glass controls gives you an Overview with live clipboard, network, battery, Caffeine and RAM status; a full ClipBar workspace and dedicated **Battery**, **Caffeine**, **Network**, **Modules**, and **Appearance** sidebar pages.
+
+- **Show in Menu Bar / Control Center** controls FluxBar’s own menu bar items. macOS does not support custom third-party Control Center tiles.
+- Choose and reorder menu bar icons independently of module enablement in **Appearance**. Caffeine appears in orange only while Keep Awake is active.
+- Keep FluxBar accessible with Finder, Spotlight, `flux open` / `flux ui`, or a recorded global shortcut (default **⌘⌥Space**).
+- Optionally show a Dock icon while the Control Center is open.
+- The menu bar opens a compact overview HUD with module status, instant actions, five recent/pinned clips and a direct Control Center button. Opening this HUD leaves your other app and the FluxBar window in place.
+- ClipBar includes a live preview inspector for images, code, text, links, files and colors.
+- Glass controls use native macOS 26+ effects with material fallbacks and reduced-transparency/contrast/motion support.
+- Install or repair the `flux` command link from Appearance.
 
 ### Clipboard
 
 - Search your clipboard history instantly.
 - Keep text, rich text, images and files.
-- Pin frequently used clips; pinned clips survive automatic cleanup.
+- **Recent** contains only unpinned clips; **Pinned** contains only pinned clips. Pinning moves an item immediately between tabs without changing its timestamp.
+- Filter by text, link, code, color, image or file, and by byte-size ranges. Each row shows its capture-time size.
+- Select with checkboxes, ⌘-click, Shift-click or ⌘A. Quick selectors include type, >1 MB, >5 MB, largest ten and a custom KB/MB threshold. Selectors include every filtered match, beyond the loaded page.
+- Bulk pin/unpin, delete or clear a selection with a combined-size readout. Large or pinned batches require confirmation. Large deletions reclaim database space automatically.
+- Pinned clips survive all automatic retention and CLI pruning.
 - Skip items marked as concealed by password managers, including passwords and one-time codes.
-- Set retention and history limits, pause recording, and clear history in Settings.
+- Set age, size and history limits, configure ignored source bundle IDs, pause recording, and clear unpinned history from the clipboard cleanup menu. Concealed and transient markers are always excluded.
 
 ### Battery
 
@@ -66,7 +85,9 @@ Open **Settings → Start at Login**. If macOS asks for approval, enable FluxBar
 
 ### Speed
 
-- See live upload and download rates in the menu bar.
+- See live upload and download rates in the menu bar, including a readable zero when idle.
+- A paused monitor shows **Off** instead of disappearing; an offline connection shows a dash. Menu bar visibility is a separate setting.
+- Use `flux net enable` to enable the monitor and show its menu bar item, or `flux net status` to inspect the running meter.
 - View today's, this month's and the current session's data usage.
 - Manage bandwidth history from Settings.
 
@@ -74,27 +95,30 @@ Open **Settings → Start at Login**. If macOS asks for approval, enable FluxBar
 
 - Find **Caffeine** immediately after **Speed**.
 - Turn on **Keep awake** to prevent idle display sleep while reading, presenting or focusing.
-- Follow the large elapsed-session timer.
+- Set a default session duration and stop automatically at a configurable low battery threshold.
 - Close the popover while Caffeine keeps running. Turn it off to restore normal display sleep.
 
 ## Update graphically
 
-FluxBar checks GitHub Releases once a day and asks before installing an update. Open **Settings → Check Now** whenever you want to check manually.
+FluxBar checks GitHub Releases after an overdue launch check and daily thereafter, and asks before installation. Use **Appearance → Check for Updates** in the Control Center for a manual check. Release notes, download progress and errors are shown in a native update window.
 
-Downloads are checked against the published checksum and app signature before replacement. Your clipboard history and settings are kept.
+Downloads use the ZIP release asset, falling back to DMG, with published checksums and bundle/version/signature validation. Replacement stages on the destination volume, preserves the old app until the swap succeeds, repairs existing CLI symlinks and relaunches. Your clipboard history and settings are kept. Failed installation diagnostics are retained at `~/Library/Logs/FluxBar/update.log`. See [architecture and verification notes](docs/OVERHAUL.md) for the reference updater adaptation and validation boundaries.
 
 You can also download a newer DMG, quit FluxBar, and drag the new copy into Applications, choosing **Replace** in Finder. Reopen FluxBar and choose **Update** in Battery or Settings if battery controls need updating. If in-app updating is blocked by a read-only location or folder permissions, use this same Finder replacement flow.
 
 ## Keyboard shortcuts
 
-In the Clipboard tab:
+In ClipBar (enable Accessibility in Appearance for direct pasting):
 
 | Key | Action |
 | :-- | :-- |
 | `↑` `↓` | Move selection |
-| `Return` | Copy the selected clip |
+| `Return` | Paste into your last app (copies only until Accessibility is enabled) |
 | `⌘P` | Pin or unpin |
-| `Delete` | Delete the selected clip |
+| `⌘Backspace` | Delete the selected clip or selection |
+| `Space` | Preview the focused clip |
+| `⌘A` | Select every filtered clip (outside search editing) |
+| `⌘Click` / `ShiftClick` | Toggle / range selection |
 | `⌘1` … `⌘9` | Copy one of the first nine clips |
 | `Esc` | Clear search, then close the popover |
 
@@ -103,7 +127,7 @@ In the Clipboard tab:
 <details>
 <summary><b>I opened FluxBar but cannot find it</b></summary>
 
-FluxBar lives in the menu bar. Click its clipboard or speed icon. Opening FluxBar again from Applications also opens its popover. It does not create a main window or Dock icon.
+Reopen FluxBar from Applications or Spotlight to bring the **Control Center** forward. `flux open` and the global shortcut also work when every menu bar icon is hidden. Use Appearance to show the icons again.
 
 </details>
 
@@ -128,7 +152,7 @@ Quit FluxBar and replace it from the latest DMG using Finder. Keep it in Applica
 <details>
 <summary><b>A copied item does not appear</b></summary>
 
-Check that recording is not paused. The record button in Clipboard turns orange when paused. Concealed items from password managers are intentionally skipped.
+Check that recording is not paused. Use the Pause/Resume control in Clipboard, and check type/size filters and the Pinned tab. Concealed items from password managers are intentionally skipped.
 
 </details>
 
@@ -137,15 +161,15 @@ Check that recording is not paused. The record button in Clipboard turns orange 
 1. Turn off the battery charge limit in **Battery**.
 2. In **Battery** or **Settings**, choose **Remove Battery Helper** if shown and approve the macOS dialog. If **Remove Old Battery Helper** appears, remove that too.
 3. Turn off **Start at Login** in Settings.
-4. Choose **Quit FluxBar** in Settings, then move FluxBar from Applications to Trash.
+4. Choose **Quit FluxBar** in Appearance, then move FluxBar from Applications to Trash.
 
-Clipboard history and preferences are kept separately. To erase history, use **Settings → Delete All Clips** before quitting.
+Clipboard history and preferences are kept separately. To erase history, select all in Recent and Pinned in turn, then choose Delete before quitting.
 
 ## Privacy and efficiency
 
 FluxBar has no analytics or telemetry. Clipboard history stays on your Mac; images and large attachments are stored encrypted using a key in Keychain. Update checks go to GitHub Releases and can be turned off in Settings.
 
-The popover's interface is released when closed. Network sampling slows down in the background and stops during sleep; battery readings use macOS power notifications. Caffeine uses a macOS power assertion, which is released when FluxBar exits.
+The popover releases its view tree when closed. The Control Center also releases its content when closed, minimized or fully covered, restoring the selected page when visible again. Lists use paginated metadata, asynchronous bounded thumbnail caching and debounced indexed search. The live RAM badge reports physical footprint (including compressed memory); ~20 MB is a target, not a guarantee for debug builds or an open SwiftUI window. Network sampling slows down in the background and stops during sleep; battery readings use macOS power notifications. Caffeine uses a macOS power assertion, which is released when FluxBar exits.
 
 ## Data locations
 
@@ -156,6 +180,16 @@ The popover's interface is released when closed. Network sampling slows down in 
 | Native charge limit | Managed by macOS; visible in System Settings → Battery |
 | Helper-based charge settings | `/Library/Application Support/FluxBar/charge-limit.json` |
 | Battery helper | `/Library/PrivilegedHelperTools/com.fluxbar.powerd` |
+
+## Development
+
+```sh
+make dev                     # build an ad-hoc-signed DEBUG .app and open Control Center
+.build/debug/flux open       # reopen the running debug app
+make test                    # run the discovered Swift Testing suite
+```
+
+The local app lives at `.build/dev/FluxBar.app`. No release is installed or published. Automatic update checks are disabled for the development launch; manual checks remain available. Development uses the same history and settings as your installed copy, so keep one FluxBar process running. See [command-line documentation](docs/COMMAND_LINE.md) and [audit notes](docs/OVERHAUL.md).
 
 ## Contributing
 

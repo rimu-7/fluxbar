@@ -11,8 +11,10 @@ public final class PasteboardService: ObservableObject {
 
     private let pasteboard = NSPasteboard.general
     private let dbManager: DatabaseManager
+    private let captureQueue = DispatchQueue(label: "com.fluxbar.capture", qos: .utility)
     private var timer: Timer?
     private var cleanupTimer: Timer?
+    private var isCaptureInFlight = false
     private var lastChangeCount: Int
 
     public var onClipRecorded: (@MainActor (ClipItem) -> Void)?
@@ -94,13 +96,16 @@ public final class PasteboardService: ObservableObject {
         isMonitoring = true
         lastChangeCount = pasteboard.changeCount
 
-        _ = try? dbManager.performCleanup()
+        let db = dbManager
+        captureQueue.async { _ = try? db.performCleanup() }
         resumePolling()
 
         // Retention cleanup every 30 minutes.
         let cleanup = Timer(timeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                _ = try? self?.dbManager.performCleanup()
+                guard let self else { return }
+                let db = self.dbManager
+                self.captureQueue.async { _ = try? db.performCleanup() }
             }
         }
         cleanup.tolerance = 120
@@ -127,12 +132,17 @@ public final class PasteboardService: ObservableObject {
     }
 
     public func checkForChanges() {
+        guard !isCaptureInFlight else { return }
         let currentChangeCount = pasteboard.changeCount
         guard currentChangeCount != lastChangeCount else { return }
         lastChangeCount = currentChangeCount
 
         let settings = (try? dbManager.fetchSettings()) ?? .default
         guard !settings.isPaused, settings.isClipboardEnabled else { return }
+
+        let frontApp = NSWorkspace.shared.frontmostApplication
+        let ignored = Set(settings.ignoredBundleIDs.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init))
+        if let bundleID = frontApp?.bundleIdentifier, ignored.contains(bundleID) { return }
 
         // Never record passwords or one-time codes from password managers.
         if Self.containsConcealedType(pasteboard: pasteboard) { return }
@@ -155,7 +165,6 @@ public final class PasteboardService: ObservableObject {
         var rtfData: Data?
         var htmlString: String?
         var imageData: Data?
-        var thumbnailFilename: String?
 
         if fileURLString == nil && hasText {
             // 2. Text, optionally with rich formatting.
@@ -169,7 +178,6 @@ public final class PasteboardService: ObservableObject {
                 imageData = pasteboard.data(forType: .tiff)
             }
             if let img = imageData {
-                thumbnailFilename = ThumbnailService.generateAndSaveThumbnail(from: img, maxPixelSize: 80)
                 contentString = "Image (\(ByteCountFormatter.string(fromByteCount: Int64(img.count), countStyle: .file)))"
             }
         }
@@ -182,38 +190,30 @@ public final class PasteboardService: ObservableObject {
             return
         }
 
-        let formatType: String
-        if fileURLString != nil {
-            formatType = "file"
-        } else if imageData != nil {
-            formatType = "image"
-        } else if rtfData != nil {
-            formatType = "doc"
-        } else if htmlString != nil {
-            formatType = "html"
-        } else if ClipItem(content: string).isCodeSnippet {
-            formatType = "code"
-        } else {
-            formatType = "text"
-        }
-
-        let frontApp = NSWorkspace.shared.frontmostApplication
-
-        do {
-            let saved = try dbManager.recordClip(
-                content: string,
-                sourceAppBundleId: frontApp?.bundleIdentifier,
-                sourceAppName: frontApp?.localizedName,
-                formatType: formatType,
-                rtfData: imageData ?? rtfData,
-                htmlContent: htmlString,
-                fileURL: fileURLString,
-                thumbnailFilename: thumbnailFilename
-            )
-            onClipRecorded?(saved)
-            NotificationCenter.default.post(name: .clipSuiteDidRecordClip, object: saved)
-        } catch {
-            // Empty or unreadable clip: nothing to save.
+        let formatType = ClipType.classify(string, supplied: imageData == nil ? "text" : "image", fileURL: fileURLString).rawValue
+        let sourceID = frontApp?.bundleIdentifier
+        let sourceName = frontApp?.localizedName
+        let db = dbManager
+        let payload = imageData ?? rtfData
+        let capturedImage = imageData
+        let capturedHTML = htmlString
+        let capturedFile = fileURLString
+        isCaptureInFlight = true
+        captureQueue.async { [weak self] in
+            defer { Task { @MainActor [weak self] in self?.isCaptureInFlight = false } }
+            do {
+                let thumbnail = capturedImage.flatMap { ThumbnailService.generateAndSaveThumbnail(from: $0, maxPixelSize: 80) }
+                let saved = try db.recordClip(content: string, sourceAppBundleId: sourceID, sourceAppName: sourceName,
+                                             formatType: formatType, rtfData: payload, htmlContent: capturedHTML,
+                                             fileURL: capturedFile, thumbnailFilename: thumbnail)
+                Task { @MainActor [weak self] in
+                    self?.onClipRecorded?(saved)
+                    NotificationCenter.default.post(name: .clipSuiteDidRecordClip, object: saved)
+                }
+            } catch {
+                // Do not include clipboard payloads in diagnostics.
+                NSLog("FluxBar could not save clipboard history: %@", error.localizedDescription)
+            }
         }
     }
 

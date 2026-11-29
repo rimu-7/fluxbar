@@ -1,8 +1,10 @@
 import Foundation
-import XCTest
+import Testing
 @testable import PowerCore
 
-final class PowerHelperManagerTests: XCTestCase {
+@Suite(.serialized)
+final class PowerHelperManagerTests {
+    @Test
     func testCommandPreservesLiteralArguments() throws {
         let arguments = ["folder with spaces", "owner's Mac", "double \"quotes\"", "$(exit 77)", "`exit 78`", "line\nbreak", "back\\slash"]
         let command = PowerHelperManager.shellCommand(executable: "/usr/bin/printf", arguments: ["%s\\n"] + arguments)
@@ -14,10 +16,11 @@ final class PowerHelperManagerTests: XCTestCase {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0)
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), arguments.joined(separator: "\n") + "\n")
+        #expect((process.terminationStatus) == (0))
+        #expect((String(decoding: data, as: UTF8.self)) == (arguments.joined(separator: "\n") + "\n"))
     }
 
+    @Test
     func testAuthorizationScriptCompilesForUnusualAppPaths() {
         let script = PowerHelperManager.authorizationScript(
             executable: "/Applications/Owner's \"Apps\"/FluxBar.app/Contents/MacOS/com.fluxbar.powerd",
@@ -25,9 +28,10 @@ final class PowerHelperManagerTests: XCTestCase {
         )
         var error: NSDictionary?
         let compiled = NSAppleScript(source: script)?.compileAndReturnError(&error)
-        XCTAssertEqual(compiled, true, "\(String(describing: error))")
+        #expect((compiled) == (true), Comment(rawValue: "\(String(describing: error))"))
     }
 
+    @Test
     func testExecutableInAQuotedAppFolder() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("FluxBar's \"Apps\" \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -43,7 +47,7 @@ final class PowerHelperManagerTests: XCTestCase {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0)
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), "install\n80\n")
+        #expect((process.terminationStatus) == (0))
+        #expect((String(decoding: data, as: UTF8.self)) == ("install\n80\n"))
     }
 }
