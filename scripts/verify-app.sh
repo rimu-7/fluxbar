@@ -11,7 +11,9 @@ test -d "$APP/Contents/Resources/GRDB_GRDB.bundle"
 for binary in FluxBar flux clip com.fluxbar.powerd; do
   test -x "$APP/Contents/MacOS/$binary"
   # A developer-machine library path would make a copied DMG fail on another Mac.
-  DEPENDENCIES="$(otool -L "$APP/Contents/MacOS/$binary" | tail -n +2)"
+  # Inspect both slices and keep only indented dependency records. Newer otool
+  # prints a separate, unindented filename header for every architecture.
+  DEPENDENCIES="$(otool -arch all -L "$APP/Contents/MacOS/$binary" | sed -n '/^[[:space:]]/p')"
   while read -r dependency _; do
     case "$dependency" in
       /System/*|/usr/lib/*|@rpath/*|@executable_path/*|@loader_path/*) ;;
