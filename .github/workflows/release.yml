@@ -23,9 +23,10 @@ jobs:
       UNIVERSAL: "1"
       HAS_SIGNING_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Show pinned toolchain
         run: |
           xcodebuild -version
@@ -39,7 +40,7 @@ jobs:
             bash scripts/check-release.sh
           fi
       - name: Cache Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .build/checkouts
@@ -94,7 +95,7 @@ jobs:
           else
             echo 'DMG: ad-hoc signed. First launch requires Privacy & Security > Open Anyway.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: FluxBar-release-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
