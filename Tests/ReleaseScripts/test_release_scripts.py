@@ -1,4 +1,4 @@
-"""Exercise publishing order and failure handling without contacting GitHub."""
+"""Exercise publishing and installer safeguards without GitHub or disk mounts."""
 import json
 import os
 from pathlib import Path
@@ -115,6 +115,55 @@ class ReleaseScriptsTests(unittest.TestCase):
         (self.root / "docs/releases/v1.3.0.md").unlink()
         self.assertNotEqual(self.run_publish().returncode, 0)
         self.assertEqual(self.calls(), [])
+
+
+class DiskImageVerificationTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="fluxbar-dmg-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        for directory in ["scripts", "bin", "image/FluxBar.app/Contents/MacOS"]:
+            (self.root / directory).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "scripts/verify-dmg.sh", self.root / "scripts/verify-dmg.sh")
+        self.log = self.root / "verified-app.txt"
+        (self.root / "scripts/verify-app.sh").write_text('printf "%s\\n" "$1" > "$DMG_MOCK_LOG"\n')
+        (self.root / "image/Install FluxBar.txt").write_text("Drag FluxBar to Applications.\n")
+        (self.root / "image/Applications").symlink_to("/Applications")
+        (self.root / "image/FluxBar.app/Contents/MacOS/FluxBar").write_text("current release")
+        self.expected = self.root / "Expected App/FluxBar.app"
+        shutil.copytree(self.root / "image/FluxBar.app", self.expected)
+        stub = '''#!/usr/bin/env python3
+import os, shutil, sys
+from pathlib import Path
+args = sys.argv[1:]
+if Path(sys.argv[0]).name == "ditto":
+    shutil.copytree(args[0], args[1], symlinks=True, dirs_exist_ok=True)
+elif args[0] == "attach":
+    mount = args[args.index("-mountpoint") + 1]
+    shutil.copytree(os.environ["DMG_MOCK_CONTENTS"], mount, symlinks=True, dirs_exist_ok=True)
+'''
+        for name in ["hdiutil", "ditto"]:
+            tool = self.root / "bin" / name
+            tool.write_text(stub)
+            tool.chmod(0o755)
+        self.environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"],
+                                DMG_MOCK_LOG=str(self.log), DMG_MOCK_CONTENTS=str(self.root / "image"))
+
+    def run_verification(self):
+        return subprocess.run(["bash", str(self.root / "scripts/verify-dmg.sh"), "test.dmg", str(self.expected)],
+                              env=self.environment, text=True, capture_output=True)
+
+    def test_matching_installer_is_copied_to_a_path_with_spaces_and_verified(self):
+        result = self.run_verification()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Applications With Spaces/FluxBar.app", self.log.read_text())
+
+    def test_stale_installer_is_rejected_before_its_app_is_run(self):
+        (self.root / "image/FluxBar.app/Contents/MacOS/FluxBar").write_text("previous release")
+        result = self.run_verification()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("differ", result.stdout)
+        self.assertFalse(self.log.exists())
 
 
 if __name__ == "__main__":

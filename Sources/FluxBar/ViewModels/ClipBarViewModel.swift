@@ -86,7 +86,7 @@ public final class ClipBarViewModel: ObservableObject {
     public func setPopoverVisible(_ visible: Bool) {
         self.isPopoverVisible = visible
         if visible {
-            // The overview HUD owns a separate five-item query, not a hidden full list.
+            // The menu HUD owns its own compact/paged history query.
             refreshStats()
         } else {
             if !controlVisible { releaseCachedSearchResults() }

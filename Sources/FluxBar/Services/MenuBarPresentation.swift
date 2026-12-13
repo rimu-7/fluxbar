@@ -1,8 +1,17 @@
 import AppKit
+import SwiftUI
 import ClipCore
 
-/// Icon preferences do not enable or disable the underlying modules.
+/// Native menu bar icon and popover presentation.
 enum MenuBarPresentation {
+    @MainActor static func setPopoverContent<Content: View>(_ content: Content, in popover: NSPopover) {
+        let controller = NSHostingController(rootView: content)
+        controller.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = controller
+        popover.contentSize = controller.view.fittingSize
+    }
+
+    /// Icon preferences do not enable or disable the underlying modules.
     static func isVisible(_ tab: FluxBarTab, settings: AppSettings, caffeineActive: Bool) -> Bool {
         guard settings.showInMenuBar else { return false }
         switch tab {

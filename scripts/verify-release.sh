@@ -28,5 +28,5 @@ trap 'rm -rf "$WORK"' EXIT
 ditto -x -k "$DIST/FluxBar.zip" "$WORK"
 diff -qr "$APP" "$WORK/FluxBar.app"
 bash "$ROOT/scripts/verify-app.sh" "$WORK/FluxBar.app"
-bash "$ROOT/scripts/verify-dmg.sh" "$DIST/FluxBar.dmg"
+bash "$ROOT/scripts/verify-dmg.sh" "$DIST/FluxBar.dmg" "$APP"
 printf 'Verified FluxBar %s: app, ZIP, checksums and DMG installation.\n' "$VERSION"

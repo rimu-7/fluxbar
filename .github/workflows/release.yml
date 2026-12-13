@@ -50,6 +50,8 @@ jobs:
           restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
       - name: Test
         run: make test
+      - name: Test release publishing and installer safeguards
+        run: python3 Tests/ReleaseScripts/test_release_scripts.py -v
 
       # Optional Developer ID signing and notarization. Without these secrets,
       # the verified ad-hoc-signed DMG requires macOS Open Anyway approval.

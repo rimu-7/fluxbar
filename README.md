@@ -14,7 +14,7 @@
 
 [**Download FluxBar.dmg**](https://github.com/rimu-7/fluxbar/releases/latest/download/FluxBar.dmg)
 
-[What's new in 1.3.0](docs/releases/v1.3.0.md)
+[What's new in 1.4.0](docs/releases/v1.4.0.md)
 
 </div>
 
@@ -60,7 +60,7 @@ A translucent native window with semantic colors and Liquid Glass controls gives
 - Choose and reorder menu bar icons independently of module enablement in **Appearance**. Caffeine appears in orange only while Keep Awake is active.
 - Keep FluxBar accessible with Finder, Spotlight, `flux open` / `flux ui`, or a recorded global shortcut (default **⌘⌥Space**).
 - Optionally show a Dock icon while the Control Center is open.
-- The menu bar opens a compact overview HUD with module status, instant actions, five recent/pinned clips and a direct Control Center button. Opening this HUD leaves your other app and the FluxBar window in place.
+- The menu bar opens a compact overview HUD with module status, instant actions, five recent/pinned clips and a direct Control Center button. **Show all clips** expands it into a scrollable clipboard history, temporarily hiding the status cards; **Show less** restores the overview. Opening this HUD leaves your other app and the FluxBar window in place.
 - ClipBar includes a live preview inspector for images, code, text, links, files and colors.
 - Glass controls use native macOS 26+ effects with material fallbacks and reduced-transparency/contrast/motion support.
 - Install or repair the `flux` command link from Appearance.

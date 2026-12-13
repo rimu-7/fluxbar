@@ -49,7 +49,6 @@ public final class StatusBarManager: NSObject, ObservableObject, NSPopoverDelega
 
     private func setupUnifiedPopover() {
         let popover = NSPopover()
-        popover.contentSize = NSSize(width: 360, height: 640)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
@@ -77,9 +76,10 @@ public final class StatusBarManager: NSObject, ObservableObject, NSPopoverDelega
             clipVM: clipVM,
             speedVM: speedVM,
             batteryVM: batteryVM,
-            statusManager: self
+            statusManager: self,
+            maximumHeight: max(1, (view.window?.screen?.visibleFrame.height ?? 800) - 32)
         )
-        popover.contentViewController = NSHostingController(rootView: rootView)
+        MenuBarPresentation.setPopoverContent(rootView, in: popover)
 
         // 3. Show popover
         popover.show(relativeTo: rect, of: view, preferredEdge: edge)

@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DMG="${1:-$ROOT/dist/FluxBar.dmg}"
+EXPECTED_APP="${2:-}"
 WORK="$(mktemp -d)"
 MOUNT="$WORK/mounted"
 cleanup() {
@@ -16,6 +17,10 @@ hdiutil verify "$DMG"
 hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT" "$DMG" >/dev/null
 test "$(readlink "$MOUNT/Applications")" = /Applications
 test -s "$MOUNT/Install FluxBar.txt"
+if [ -n "$EXPECTED_APP" ]; then
+  # Reject a stale or mismatched installer even if its app has a valid signature.
+  diff -qr "$EXPECTED_APP" "$MOUNT/FluxBar.app"
+fi
 APP="$WORK/Applications With Spaces/FluxBar.app"
 ditto "$MOUNT/FluxBar.app" "$APP"
 bash "$ROOT/scripts/verify-app.sh" "$APP"
