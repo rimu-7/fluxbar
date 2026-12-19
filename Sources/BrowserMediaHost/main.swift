@@ -14,21 +14,27 @@ private enum BrowserMediaHost {
 
     static func run() throws {
         let length = try BrowserMediaProtocol.messageLength(readExactly(4))
-        let state = try BrowserMediaProtocol.normalizedState(readExactly(length))
+        let rawPayload = try readExactly(length)
+        let incomingObject = (try? JSONSerialization.jsonObject(with: rawPayload) as? [String: Any]) ?? [:]
+        let isChromium = (incomingObject["browser"] as? String)?.lowercased() == "chromium"
+        let stateName = isChromium ? "chromium.json" : "firefox.json"
+        let commandName = isChromium ? "chromium-command.json" : "command.json"
+
+        let state = try BrowserMediaProtocol.normalizedState(rawPayload)
         let manager = FileManager.default
         let directory = manager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FluxBar/BrowserMedia", isDirectory: true)
         try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        let stateFile = directory.appendingPathComponent("firefox.json")
+        let stateFile = directory.appendingPathComponent(stateName)
         // The temporary file has its final permissions before the atomic rename.
-        let temporary = directory.appendingPathComponent(".firefox-\(UUID().uuidString).json")
+        let temporary = directory.appendingPathComponent(".\(stateName)-\(UUID().uuidString).json")
         defer { try? manager.removeItem(at: temporary) }
         guard manager.createFile(atPath: temporary.path, contents: state, attributes: [.posixPermissions: 0o600]) else { throw BrowserMediaProtocolError.invalidState }
         guard rename(temporary.path, stateFile.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
 
         var command: [String: Any]?
-        let commandFile = directory.appendingPathComponent("command.json")
-        let claimed = directory.appendingPathComponent(".command-\(UUID().uuidString).json")
+        let commandFile = directory.appendingPathComponent(commandName)
+        let claimed = directory.appendingPathComponent(".\(commandName)-\(UUID().uuidString).json")
         // moveItem is atomic on this volume: simultaneous hosts cannot claim twice.
         if (try? manager.moveItem(at: commandFile, to: claimed)) != nil {
             defer { try? manager.removeItem(at: claimed) }

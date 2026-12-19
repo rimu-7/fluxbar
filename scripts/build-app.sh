@@ -19,16 +19,16 @@ if [ -z "${SDKROOT:-}" ]; then
   export SDKROOT
 fi
 
-VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/ClipCore/FluxBarInfo.swift)"
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/ClipCore/AuvyletInfo.swift)"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 BUNDLE_ID="com.fluxbar.FluxBar"
 DIST="$ROOT/dist"
 APP="$DIST/Auvylet.app"
-PRODUCTS=(FluxBar flux clip com.fluxbar.powerd auvylet-browser-host)
+PRODUCTS=(Auvylet auvylet-cli clip com.fluxbar.powerd auvylet-browser-host)
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 
-[ -n "$VERSION" ] || { echo "Could not read version from FluxBarInfo.swift" >&2; exit 1; }
+[ -n "$VERSION" ] || { echo "Could not read version from AuvyletInfo.swift" >&2; exit 1; }
 
 # ---------------------------------------------------------------- build
 say "Building Auvylet $VERSION ($BUILD_NUMBER)"
@@ -66,7 +66,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>Auvylet</string>
-  <key>CFBundleExecutable</key><string>FluxBar</string>
+  <key>CFBundleExecutable</key><string>Auvylet</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -111,12 +111,12 @@ else
   say "Ad-hoc signing (set SIGN_IDENTITY for Developer ID)"
 fi
 # Inner executables first, then the bundle.
-for p in flux clip com.fluxbar.powerd auvylet-browser-host; do
+for p in auvylet-cli clip com.fluxbar.powerd auvylet-browser-host; do
   IDENTIFIER="com.fluxbar.$p"
   if [ "$p" = com.fluxbar.powerd ]; then IDENTIFIER="$p"; fi
   codesign "${SIGN_ARGS[@]}" --identifier "$IDENTIFIER" "$APP/Contents/MacOS/$p"
 done
-codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Resources/FluxBar.entitlements" "$APP"
+codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Resources/Auvylet.entitlements" "$APP"
 codesign --verify --strict "$APP"
 
 # ---------------------------------------------------------------- zip (in-app updates)

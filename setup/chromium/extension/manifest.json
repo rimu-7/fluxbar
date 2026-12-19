@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Auvylet Media Connection",
+  "version": "2.0.0",
+  "description": "Share Chromium browser playback with Auvylet on your Mac and control it from the notch.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApP1sBFHOkb0vrgyHxhmaEF5b0YVo/n77h6CVsSN8cDzfdRuI8iz04KXs6Bt8hUvxhHbQH/9p7sv+1Iw31g24eVgDnFdiEsFrPdfRT54IprMQ1x2nYRF2jLL+ValXpS4yvrYVKkhC+oMDRTQGLh81JAG0qMSDh4PFVLO+Lcco609zP3QxIY3PTVhQyojH5grenDWKATb9EOb7YSZaQk0eN2g+eHCEnDaGKe1icA5H03zDxrHEqlNyTAqJGc1fJKwO/ocLS0de88ryuih3o7X/SdSeleBOYUPnMNMC7UHNrSH1s/j5VuGtBLB35f8WNfOcOIz+iswT7JQphbamjJSYIwIDAQAB",
+  "permissions": ["nativeMessaging", "tabs", "storage", "alarms"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_title": "Pause Auvylet media sharing",
+    "default_icon": {
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
+  }
+}

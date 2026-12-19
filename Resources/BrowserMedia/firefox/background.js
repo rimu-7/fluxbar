@@ -88,4 +88,4 @@ browser.storage.local.get("sharing").then(saved => {
   sharing = saved.sharing !== false;
   refresh();
 });
-setInterval(refresh, 2000);
+setInterval(refresh, 1000);

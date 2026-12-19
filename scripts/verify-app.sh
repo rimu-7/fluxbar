@@ -8,7 +8,7 @@ test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/In
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$APP/Contents/Info.plist")" = true
 test -s "$APP/Contents/Resources/AppIcon.icns"
 test -d "$APP/Contents/Resources/GRDB_GRDB.bundle"
-for binary in FluxBar flux clip com.fluxbar.powerd auvylet-browser-host; do
+for binary in Auvylet auvylet-cli clip com.fluxbar.powerd auvylet-browser-host; do
   test -x "$APP/Contents/MacOS/$binary"
   # A developer-machine library path would make a copied DMG fail on another Mac.
   # Inspect both slices and keep only indented dependency records. Newer otool
@@ -21,7 +21,7 @@ for binary in FluxBar flux clip com.fluxbar.powerd auvylet-browser-host; do
     esac
   done <<< "$DEPENDENCIES"
 done
-"$APP/Contents/MacOS/FluxBar" --check-installation
-"$APP/Contents/MacOS/flux" --version
+"$APP/Contents/MacOS/Auvylet" --check-installation
+"$APP/Contents/MacOS/auvylet-cli" --version
 "$APP/Contents/MacOS/clip" --help >/dev/null
 "$APP/Contents/MacOS/com.fluxbar.powerd" >/dev/null

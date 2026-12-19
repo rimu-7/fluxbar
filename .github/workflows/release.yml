@@ -88,6 +88,8 @@ jobs:
         env:
           SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
         run: bash scripts/build-app.sh
+      - name: Package Firefox and Chromium browser extensions
+        run: bash scripts/package-extensions.sh
       - name: Verify bundles, archives and graphical installation
         run: bash scripts/verify-release.sh
       - name: Report signing status
@@ -109,6 +111,12 @@ jobs:
             dist/FluxBar.zip.sha256
             dist/FluxBar.dmg
             dist/FluxBar.dmg.sha256
+            dist/auvylet-firefox-extension.zip
+            dist/auvylet-firefox-extension.zip.sha256
+            dist/auvylet-firefox-extension.xpi
+            dist/auvylet-firefox-extension.xpi.sha256
+            dist/auvylet-chromium-extension.zip
+            dist/auvylet-chromium-extension.zip.sha256
             docs/releases/*.md
           if-no-files-found: error
           retention-days: 14

@@ -2,12 +2,12 @@
 # Report task progress to Auvylet's notch Progress tab using atomic JSON writes.
 #
 # Usage:
-#   scripts/auvylet-progress <id> <title> <0-100|indeterminate|done|fail|cancel> [detail]
+#   scripts/auvylet-progress <id> <title> <0-100|indeterminate|done|fail|cancel> [detail] [download|upload|airdrop|task]
 #   scripts/auvylet-progress <id> done|fail|cancel|remove
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
-  echo "Usage: $(basename "$0") <id> <title> <0-100|indeterminate|done|fail|cancel> [detail]" >&2
+  echo "Usage: $(basename "$0") <id> <title> <0-100|indeterminate|done|fail|cancel> [detail] [kind]" >&2
   echo "       $(basename "$0") <id> done|fail|cancel|remove" >&2
   exit 1
 fi
@@ -25,10 +25,12 @@ if [ "$#" -eq 2 ]; then
   ACTION="$2"
   TITLE="$ID"
   DETAIL=""
+  KIND=""
 else
   TITLE="$2"
   ACTION="$3"
   DETAIL="${4:-}"
+  KIND="${5:-}"
 fi
 
 if [ "$ACTION" = "remove" ] || [ "$ACTION" = "clear" ]; then
@@ -36,10 +38,10 @@ if [ "$ACTION" = "remove" ] || [ "$ACTION" = "clear" ]; then
   exit 0
 fi
 
-python3 - "$TARGET" "$ID" "$TITLE" "$ACTION" "$DETAIL" <<'PY'
+python3 - "$TARGET" "$ID" "$TITLE" "$ACTION" "$DETAIL" "$KIND" <<'PY'
 import datetime, json, os, sys, tempfile
 
-target, task_id, title, action, detail = sys.argv[1:6]
+target, task_id, title, action, detail, kind = sys.argv[1:7]
 existing = {}
 if os.path.exists(target):
     try:
@@ -83,6 +85,10 @@ record = {
 }
 if detail:
     record["detail"] = detail
+if kind.lower() in ("download", "upload", "airdrop", "task"):
+    record["kind"] = kind.lower()
+elif existing.get("kind"):
+    record["kind"] = existing["kind"]
 
 fd, tmp = tempfile.mkstemp(prefix=".progress-", suffix=".json", dir=os.path.dirname(target))
 try:

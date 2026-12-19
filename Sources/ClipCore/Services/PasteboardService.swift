@@ -9,7 +9,7 @@ extension Notification.Name {
 public final class PasteboardService: ObservableObject {
     public static let shared = PasteboardService()
 
-    private let pasteboard = NSPasteboard.general
+    private let pasteboard: NSPasteboard
     private let dbManager: DatabaseManager
     private let captureQueue = DispatchQueue(label: "com.fluxbar.capture", qos: .utility)
     private var timer: Timer?
@@ -56,8 +56,9 @@ public final class PasteboardService: ObservableObject {
 
     private var sleepObservers: [NSObjectProtocol] = []
 
-    public init(databaseManager: DatabaseManager = .shared) {
+    public init(databaseManager: DatabaseManager = .shared, pasteboard: NSPasteboard = .general) {
         self.dbManager = databaseManager
+        self.pasteboard = pasteboard
         self.lastChangeCount = pasteboard.changeCount
         setupScreenSleepObservers()
     }
@@ -131,10 +132,33 @@ public final class PasteboardService: ObservableObject {
         cleanupTimer = nil
     }
 
+    public struct ExtractedPayload: Sendable {
+        public let content: String
+        public let formatType: String
+        public let payload: Data?
+        public let htmlContent: String?
+        public let fileURL: String?
+        public let imageData: Data?
+    }
+
+    private static let extraImageTypes: [NSPasteboard.PasteboardType] = [
+        .png,
+        NSPasteboard.PasteboardType("public.jpeg"),
+        NSPasteboard.PasteboardType("public.heic"),
+        NSPasteboard.PasteboardType("com.compuserve.gif"),
+        NSPasteboard.PasteboardType("org.webmproject.webp")
+    ]
+    private static let utf8PlainTextType = NSPasteboard.PasteboardType("public.utf8-plain-text")
+
     public func checkForChanges() {
         guard !isCaptureInFlight else { return }
         let currentChangeCount = pasteboard.changeCount
         guard currentChangeCount != lastChangeCount else { return }
+
+        // Look at the advertised types first. If empty, an app may still be committing to the pasteboard;
+        // leave lastChangeCount unchanged so the next poll retries.
+        let types = Set(pasteboard.types ?? [])
+        guard !types.isEmpty else { return }
         lastChangeCount = currentChangeCount
 
         let settings = (try? dbManager.fetchSettings()) ?? .default
@@ -145,11 +169,37 @@ public final class PasteboardService: ObservableObject {
         if let bundleID = frontApp?.bundleIdentifier, ignored.contains(bundleID) { return }
 
         // Never record passwords or one-time codes from password managers.
-        if Self.containsConcealedType(pasteboard: pasteboard) { return }
+        if settings.ignoreConcealed && Self.containsConcealedType(pasteboard: pasteboard) { return }
 
-        // Look at the advertised types first. Requesting data the source app only *promises*
-        // (e.g. a TIFF preview of a Keynote slide) makes that app render it, so we only read what we keep.
-        let types = Set(pasteboard.types ?? [])
+        guard let extracted = Self.extractPayload(from: pasteboard, types: types) else {
+            return
+        }
+
+        let sourceID = frontApp?.bundleIdentifier
+        let sourceName = frontApp?.localizedName
+        let db = dbManager
+        isCaptureInFlight = true
+        captureQueue.async { [weak self] in
+            defer { Task { @MainActor [weak self] in self?.isCaptureInFlight = false } }
+            do {
+                let thumbnail = extracted.imageData.flatMap { ThumbnailService.generateAndSaveThumbnail(from: $0, maxPixelSize: 80) }
+                let saved = try db.recordClip(content: extracted.content, sourceAppBundleId: sourceID, sourceAppName: sourceName,
+                                             formatType: extracted.formatType, rtfData: extracted.payload, htmlContent: extracted.htmlContent,
+                                             fileURL: extracted.fileURL, thumbnailFilename: thumbnail)
+                Task { @MainActor [weak self] in
+                    self?.onClipRecorded?(saved)
+                    NotificationCenter.default.post(name: .clipSuiteDidRecordClip, object: saved)
+                }
+            } catch {
+                // Do not include clipboard payloads in diagnostics.
+                NSLog("Auvylet could not save clipboard history: %@", error.localizedDescription)
+            }
+        }
+    }
+
+    public static func extractPayload(from pasteboard: NSPasteboard, types: Set<NSPasteboard.PasteboardType>? = nil) -> ExtractedPayload? {
+        let types = types ?? Set(pasteboard.types ?? [])
+        guard !types.isEmpty else { return nil }
 
         // 1. Files copied in Finder (file URLs only: a web link is text, not a file).
         var fileURLString: String?
@@ -160,24 +210,32 @@ public final class PasteboardService: ObservableObject {
         }
 
         var contentString = pasteboard.string(forType: .string)
-        let hasText = !(contentString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            ?? pasteboard.string(forType: utf8PlainTextType)
+            ?? pasteboard.string(forType: .URL)
+        var rtfData: Data? = types.contains(.rtf) ? pasteboard.data(forType: .rtf) : nil
+        if (contentString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true),
+           let rtf = rtfData,
+           let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil),
+           !attributed.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            contentString = attributed.string
+        }
 
-        var rtfData: Data?
+        let hasText = !(contentString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         var htmlString: String?
         var imageData: Data?
 
-        if fileURLString == nil && hasText {
-            // 2. Text, optionally with rich formatting.
-            if types.contains(.rtf) { rtfData = pasteboard.data(forType: .rtf) }
-            if types.contains(.html) { htmlString = pasteboard.string(forType: .html) }
-        } else if fileURLString == nil {
-            // 3. Pure images (screenshots, "Copy Image"). PNG is far smaller than TIFF.
-            if types.contains(.png) {
-                imageData = pasteboard.data(forType: .png)
-            } else if types.contains(.tiff) {
-                imageData = pasteboard.data(forType: .tiff)
+        if fileURLString == nil {
+            let hasExplicitRaster = extraImageTypes.contains(where: { types.contains($0) })
+            let preferImage = !hasText || ((hasExplicitRaster || types.contains(.html)) && !types.contains(.rtf))
+
+            if preferImage {
+                imageData = readImageData(from: pasteboard, types: types)
             }
-            if let img = imageData {
+
+            if imageData == nil && hasText {
+                if types.contains(.html) { htmlString = pasteboard.string(forType: .html) }
+            } else if let img = imageData {
+                rtfData = nil
                 contentString = "Image (\(ByteCountFormatter.string(fromByteCount: Int64(img.count), countStyle: .file)))"
             }
         }
@@ -187,34 +245,39 @@ public final class PasteboardService: ObservableObject {
         }
 
         guard let string = contentString, !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return
+            return nil
         }
 
         let formatType = ClipType.classify(string, supplied: imageData == nil ? "text" : "image", fileURL: fileURLString).rawValue
-        let sourceID = frontApp?.bundleIdentifier
-        let sourceName = frontApp?.localizedName
-        let db = dbManager
-        let payload = imageData ?? rtfData
-        let capturedImage = imageData
-        let capturedHTML = htmlString
-        let capturedFile = fileURLString
-        isCaptureInFlight = true
-        captureQueue.async { [weak self] in
-            defer { Task { @MainActor [weak self] in self?.isCaptureInFlight = false } }
-            do {
-                let thumbnail = capturedImage.flatMap { ThumbnailService.generateAndSaveThumbnail(from: $0, maxPixelSize: 80) }
-                let saved = try db.recordClip(content: string, sourceAppBundleId: sourceID, sourceAppName: sourceName,
-                                             formatType: formatType, rtfData: payload, htmlContent: capturedHTML,
-                                             fileURL: capturedFile, thumbnailFilename: thumbnail)
-                Task { @MainActor [weak self] in
-                    self?.onClipRecorded?(saved)
-                    NotificationCenter.default.post(name: .clipSuiteDidRecordClip, object: saved)
-                }
-            } catch {
-                // Do not include clipboard payloads in diagnostics.
-                NSLog("FluxBar could not save clipboard history: %@", error.localizedDescription)
+        return ExtractedPayload(
+            content: string,
+            formatType: formatType,
+            payload: imageData ?? rtfData,
+            htmlContent: htmlString,
+            fileURL: fileURLString,
+            imageData: imageData
+        )
+    }
+
+    private static func readImageData(from pasteboard: NSPasteboard, types: Set<NSPasteboard.PasteboardType>) -> Data? {
+        if types.contains(.png), let data = pasteboard.data(forType: .png), !data.isEmpty {
+            return data
+        }
+        for imageType in extraImageTypes where imageType != .png && types.contains(imageType) {
+            if let data = pasteboard.data(forType: imageType), !data.isEmpty {
+                return normalizeToPNG(data) ?? data
             }
         }
+        if types.contains(.tiff), let data = pasteboard.data(forType: .tiff), !data.isEmpty {
+            return normalizeToPNG(data) ?? data
+        }
+        return nil
+    }
+
+    private static func normalizeToPNG(_ data: Data) -> Data? {
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return data }
+        guard let rep = NSBitmapImageRep(data: data) else { return nil }
+        return rep.representation(using: .png, properties: [:])
     }
 
     /// Copies content into NSPasteboard preserving rich formatting, prevents circular watcher triggering,

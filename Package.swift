@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "FluxBar",
+    name: "Auvylet",
     platforms: [
         .macOS(.v13)
     ],
@@ -10,8 +10,8 @@ let package = Package(
         .library(name: "ClipCore", targets: ["ClipCore"]),
         .library(name: "NetCore", targets: ["NetCore"]),
         .library(name: "PowerCore", targets: ["PowerCore"]),
-        .executable(name: "FluxBar", targets: ["FluxBar"]),
-        .executable(name: "flux", targets: ["flux"]),
+        .executable(name: "Auvylet", targets: ["Auvylet"]),
+        .executable(name: "auvylet-cli", targets: ["auvylet-cli"]),
         .executable(name: "clip", targets: ["clip"]),
         .executable(name: "auvylet-browser-host", targets: ["BrowserMediaHost"])
     ],
@@ -43,23 +43,23 @@ let package = Package(
             path: "Sources/PowerCore"
         ),
         .executableTarget(
-            name: "FluxBar",
+            name: "Auvylet",
             dependencies: [
                 "ClipCore",
                 "NetCore",
                 "PowerCore"
             ],
-            path: "Sources/FluxBar"
+            path: "Sources/Auvylet"
         ),
         .executableTarget(
-            name: "flux",
+            name: "auvylet-cli",
             dependencies: [
                 "ClipCore",
                 "PowerCore",
                 "NetCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ],
-            path: "Sources/flux"
+            path: "Sources/AuvyletCLI"
         ),
         .executableTarget(
             name: "com.fluxbar.powerd",
@@ -84,9 +84,9 @@ let package = Package(
             path: "Tests/ClipCoreTests"
         ),
         .testTarget(
-            name: "FluxBarTests",
-            dependencies: ["FluxBar"],
-            path: "Tests/FluxBarTests"
+            name: "AuvyletTests",
+            dependencies: ["Auvylet"],
+            path: "Tests/AuvyletTests"
         ),
         .testTarget(
             name: "NetCoreTests",

@@ -313,7 +313,15 @@ public enum UpdateEngine {
             throw UpdateError.invalidApp("version \(version) doesn't match the release")
         }
 
-        for tool in ["FluxBar", "flux", "clip", "com.fluxbar.powerd"] {
+        let hasMainBinary = ["Auvylet", "FluxBar"].contains {
+            FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/" + $0).path)
+        }
+        guard hasMainBinary else { throw UpdateError.invalidApp("missing executable: Auvylet") }
+        let hasCLIBinary = ["auvylet-cli", "flux"].contains {
+            FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/" + $0).path)
+        }
+        guard hasCLIBinary else { throw UpdateError.invalidApp("missing executable: auvylet-cli") }
+        for tool in ["clip", "com.fluxbar.powerd"] {
             guard FileManager.default.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/" + tool).path) else { throw UpdateError.invalidApp("missing executable: " + tool) }
         }
         var staticCode: SecStaticCode?
@@ -514,7 +522,9 @@ public enum UpdateEngine {
 
     /// Process IDs of FluxBar instances running from `appURL`.
     public static func runningPIDs(of appURL: URL) -> [pid_t] {
-        let executable = appURL.appendingPathComponent("Contents/MacOS/FluxBar").resolvingSymlinksInPath().path
+        let executables = Set(["Auvylet", "FluxBar"].map {
+            appURL.appendingPathComponent("Contents/MacOS/\($0)").resolvingSymlinksInPath().path
+        })
         let count = proc_listallpids(nil, 0)
         guard count > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(count) + 32)
@@ -523,7 +533,7 @@ public enum UpdateEngine {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         return pids.prefix(Int(filled)).filter { pid in
             guard pid > 0, proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
-            return String(cString: buffer) == executable
+            return executables.contains(String(cString: buffer))
         }
     }
 

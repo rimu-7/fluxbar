@@ -10,13 +10,15 @@ BIN="$(swift build --show-bin-path)"
 APP="$ROOT/.build/dev/Auvylet.app"
 # Stop an earlier dev session before replacing its binaries. Leave installed copies alone.
 for DEV_APP in "$ROOT/.build/dev/FluxBar.app" "$APP"; do
-  if pgrep -f "^$DEV_APP/Contents/MacOS/FluxBar" >/dev/null; then
-    pkill -TERM -f "^$DEV_APP/Contents/MacOS/FluxBar" || true
-    for _ in {1..30}; do pgrep -f "^$DEV_APP/Contents/MacOS/FluxBar" >/dev/null || break; sleep 0.1; done
-  fi
+  for PROC in Auvylet FluxBar; do
+    if pgrep -f "^$DEV_APP/Contents/MacOS/$PROC" >/dev/null; then
+      pkill -TERM -f "^$DEV_APP/Contents/MacOS/$PROC" || true
+      for _ in {1..30}; do pgrep -f "^$DEV_APP/Contents/MacOS/$PROC" >/dev/null || break; sleep 0.1; done
+    fi
+  done
 done
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-for TOOL in FluxBar flux clip com.fluxbar.powerd auvylet-browser-host; do cp "$BIN/$TOOL" "$APP/Contents/MacOS/$TOOL"; done
+for TOOL in Auvylet auvylet-cli clip com.fluxbar.powerd auvylet-browser-host; do cp "$BIN/$TOOL" "$APP/Contents/MacOS/$TOOL"; done
 for RESOURCE in "$BIN/"*.bundle; do
   [ -d "$RESOURCE" ] || continue
   ditto "$RESOURCE" "$APP/Contents/Resources/$(basename "$RESOURCE")"
@@ -25,7 +27,7 @@ if [ -d Resources/BrowserMedia ]; then
   ditto Resources/BrowserMedia "$APP/Contents/Resources/BrowserMedia"
 fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
-VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/ClipCore/FluxBarInfo.swift)"
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/ClipCore/AuvyletInfo.swift)"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -33,7 +35,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIdentifier</key><string>com.fluxbar.FluxBar</string>
 <key>CFBundleName</key><string>Auvylet</string>
 <key>CFBundleDisplayName</key><string>Auvylet Dev</string>
-<key>CFBundleExecutable</key><string>FluxBar</string>
+<key>CFBundleExecutable</key><string>Auvylet</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -51,9 +53,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></array>
 </dict></plist>
 PLIST
-codesign --force --deep --sign - --entitlements "$ROOT/Resources/FluxBar.entitlements" "$APP"
+codesign --force --deep --sign - --entitlements "$ROOT/Resources/Auvylet.entitlements" "$APP"
 ARGS=(--preview --development)
 if [ -n "${FLUXBAR_CAPTURE_DIR:-}" ]; then ARGS+=(--snapshot-dir "$FLUXBAR_CAPTURE_DIR"); fi
 if [ -n "${FLUXBAR_NOTCH_CAPTURE_DIR:-}" ]; then ARGS+=(--notch-snapshot-dir "$FLUXBAR_NOTCH_CAPTURE_DIR"); fi
 open -n "$APP" --args "${ARGS[@]}"
-printf '\nDevelopment app: %s\nCLI: %s/flux\n' "$APP" "$BIN"
+printf '\nDevelopment app: %s\nCLI: %s/auvylet-cli\n' "$APP" "$BIN"

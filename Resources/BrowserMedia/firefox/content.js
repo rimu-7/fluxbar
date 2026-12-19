@@ -12,13 +12,34 @@
     return preferredMedia;
   }
 
+  function resolveArtwork(item, metadata) {
+    const artworks = metadata?.artwork || [];
+    for (let i = artworks.length - 1; i >= 0; i--) {
+      if (/^https:\/\//.test(artworks[i]?.src || "")) return artworks[i].src;
+    }
+    try {
+      const u = new URL(location.href);
+      if (u.hostname === "youtu.be" && u.pathname.length > 1) {
+        return `https://i.ytimg.com/vi/${u.pathname.slice(1).split("/")[0]}/hqdefault.jpg`;
+      }
+      if (u.hostname.endsWith("youtube.com") || u.hostname.endsWith("youtube-nocookie.com")) {
+        const vid = u.searchParams.get("v") || u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1];
+        if (vid) return `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+      }
+    } catch {}
+    const og = document.querySelector("meta[property='og:image'], meta[name='twitter:image']")?.getAttribute("content");
+    if (og && /^https:\/\//.test(og)) return og;
+    if (item?.poster && /^https:\/\//.test(item.poster)) return item.poster;
+    return "";
+  }
+
   function publish() {
     const item = media();
     const metadata = navigator.mediaSession?.metadata;
     const session = item ? {
       title: String(metadata?.title || document.title || "Browser media").slice(0, 1024),
       artist: String(metadata?.artist || location.hostname).slice(0, 512),
-      art: String(metadata?.artwork?.find(art => /^https:\/\//.test(art.src))?.src || "").slice(0, 8192),
+      art: String(resolveArtwork(item, metadata)).slice(0, 8192),
       frameURL: location.href,
       duration: Number.isFinite(item.duration) ? Math.max(0, item.duration) : 0,
       position: Number.isFinite(item.currentTime) ? Math.max(0, item.currentTime) : 0,
@@ -27,14 +48,22 @@
     browser.runtime.sendMessage({ type: "auvylet-media-state", session }).catch(() => {});
   }
 
+  function clickControl(selectors) {
+    for (const selector of selectors) {
+      const el = document.querySelector(selector);
+      if (el) { el.click(); return true; }
+    }
+    return false;
+  }
+
   browser.runtime.onMessage.addListener(async message => {
     if (message?.type !== "auvylet-media-command" || message.frameURL !== location.href) return;
     const item = media();
     if (!item) return;
     switch (message.action) {
       case "playpause": if (item.paused) await item.play(); else item.pause(); break;
-      case "next": document.querySelector(".ytp-next-button")?.click(); break;
-      case "previous": document.querySelector(".ytp-prev-button")?.click(); break;
+      case "next": clickControl([".ytp-next-button", "ytmusic-player-bar .next-button", "[data-testid='control-button-skip-forward']", ".skipControl__next"]); break;
+      case "previous": clickControl([".ytp-prev-button", "ytmusic-player-bar .previous-button", "[data-testid='control-button-skip-back']", ".skipControl__previous"]); break;
       case "seek":
         if (Number.isFinite(message.position) && Number.isFinite(item.duration) && item.duration > 0) {
           item.currentTime = Math.max(0, Math.min(item.duration, message.position));

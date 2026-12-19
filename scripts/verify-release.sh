@@ -5,13 +5,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST="${1:-$ROOT/dist}"
 DIST="$(cd "$DIST" && pwd)"
 APP="$DIST/Auvylet.app"
-VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$ROOT/Sources/ClipCore/FluxBarInfo.swift")"
+VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$ROOT/Sources/ClipCore/AuvyletInfo.swift")"
 bash "$ROOT/scripts/check-release.sh"
 bash "$ROOT/scripts/verify-app.sh" "$APP"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$VERSION"
-test "$("$APP/Contents/MacOS/flux" --version)" = "$VERSION"
+test "$("$APP/Contents/MacOS/auvylet-cli" --version)" = "$VERSION"
 if [ "${UNIVERSAL:-0}" = 1 ]; then
-  for binary in FluxBar flux clip com.fluxbar.powerd auvylet-browser-host; do
+  for binary in Auvylet auvylet-cli clip com.fluxbar.powerd auvylet-browser-host; do
     ARCHS="$(lipo -archs "$APP/Contents/MacOS/$binary")"
     [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || {
       echo "$binary is not universal ($ARCHS)" >&2; exit 1;

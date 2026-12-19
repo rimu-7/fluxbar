@@ -53,7 +53,7 @@ class ReleaseScriptsTests(unittest.TestCase):
 
     def set_version(self, version):
         self.version = version
-        (self.root / "Sources/ClipCore/FluxBarInfo.swift").write_text(f'public static let version = "{version}"\n')
+        (self.root / "Sources/ClipCore/AuvyletInfo.swift").write_text(f'public static let version = "{version}"\n')
         (self.root / f"docs/releases/v{version}.md").write_text(f"# Auvylet {version}\n\nRelease notes.\n")
 
     def run_publish(self, tag=None):

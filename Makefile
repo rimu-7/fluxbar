@@ -26,15 +26,15 @@ test-browser:
 	node --test Tests/BrowserAddonTests/browser-media.test.cjs
 
 run: build
-	.build/debug/FluxBar
+	.build/debug/Auvylet
 
 dev:
 	./scripts/dev.sh
 
 preview: build
-	.build/debug/FluxBar --preview
+	.build/debug/Auvylet --preview
 
-# dist/FluxBar.app + FluxBar.zip + FluxBar.dmg
+# dist/Auvylet.app + Auvylet.zip + Auvylet.dmg
 app:
 	./scripts/build-app.sh
 
@@ -42,7 +42,7 @@ dmg: app
 
 # Open the built DMG for the same Finder installation used by end users.
 install: app
-	open dist/FluxBar.dmg
+	open dist/Auvylet.dmg
 
 uninstall:
 	./scripts/install.sh --uninstall

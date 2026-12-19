@@ -1,203 +1,132 @@
 <div align="center">
 
-<img src="Resources/AppIcon.png" width="112" alt="Auvylet icon">
+<img src="Resources/AppIcon.png" width="108" alt="Auvylet icon">
 
 # Auvylet
 
-**Auvylet brings your clipboard, media, files, notes and timers to the macOS notch, with internet speed only in the menu bar.**
+---
 
-[![CI](https://github.com/rimu-7/fluxbar/actions/workflows/ci.yml/badge.svg)](https://github.com/rimu-7/fluxbar/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/rimu-7/fluxbar?sort=semver)](https://github.com/rimu-7/fluxbar/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black?logo=apple)
-![Apple Silicon & Intel](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-supported-555)
+**The macOS notch workspace that stays out of your way.**
 
-[**Download FluxBar.dmg**](https://github.com/rimu-7/fluxbar/releases/latest/download/FluxBar.dmg)
+Media controls, encrypted clipboard history, live transfer rings, notes, timers, calendar agenda, and battery limits inside the notch, with only network speed in your menu bar.
 
-[What's new in 2.0.0](docs/releases/v2.0.0.md)
+<p>
+  <a href="https://github.com/rimu-7/fluxbar/releases/latest"><img src="https://img.shields.io/github/v/release/rimu-7/fluxbar?style=flat-square&sort=semver&label=release&color=38ebc0&labelColor=11151d" alt="Release"></a>
+  <a href="https://github.com/rimu-7/fluxbar/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rimu-7/fluxbar/ci.yml?style=flat-square&label=CI&labelColor=11151d" alt="CI"></a>
+  <a href="https://github.com/rimu-7/fluxbar/actions/workflows/extensions.yml"><img src="https://img.shields.io/github/actions/workflow/status/rimu-7/fluxbar/extensions.yml?style=flat-square&label=extensions&labelColor=11151d" alt="Extensions"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-11151d?style=flat-square&labelColor=11151d" alt="macOS 13+">
+  <img src="https://img.shields.io/badge/Silicon_%26_Intel-supported-38ebc0?style=flat-square&labelColor=11151d" alt="Apple Silicon and Intel">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3dccfa.svg?style=flat-square&labelColor=11151d" alt="MIT License"></a>
+</p>
+
+<p>
+  <a href="#install">Install</a> ·
+  <a href="https://github.com/rimu-7/fluxbar/releases/latest">GitHub Releases</a> ·
+  <a href="setup/README.md">Browser Setup</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
+  <a href="#development">Development</a>
+</p>
+
+<br>
+
+<img src="docs/screenshots/notch-Home.png" width="760" alt="Auvylet Home">
+
+<br><br>
+
+<table>
+  <tr>
+    <td align="center" valign="middle">
+      <img src="docs/screenshots/notch-Media.png" height="245" alt="Media Controls">
+    </td>
+    <td align="center" valign="middle">
+      <img src="docs/screenshots/notch-Battery.png" height="245" alt="Battery Cap and Telemetry">
+    </td>
+  </tr>
+</table>
 
 </div>
 
-## Install with Finder
+---
 
-Requires macOS 13 Ventura or newer. Release DMGs support Apple Silicon and Intel Macs.
+## Install
 
-1. Download **FluxBar.dmg** from [Releases](https://github.com/rimu-7/fluxbar/releases).
-2. Open the disk image and drag **Auvylet.app** onto **Applications**.
-3. Eject the disk image, then open **Auvylet** from Applications.
-4. Hover over the notch (or top center of the display) to open Auvylet. Use **⌘⌥Space** for Clipboard or `flux open` for Home. The internet speed meter stays in your menu bar. Advanced preferences remain in **Settings → Appearance & preferences**.
+Requires macOS 13 Ventura or later (Apple Silicon and Intel).
 
-**The DMG includes everything needed for graphical use. No Terminal, curl installer, Homebrew or separate helper download is required.**
+Download **Auvylet** from the **Auvylet website** or **[GitHub Releases](https://github.com/rimu-7/fluxbar/releases/latest)** (`Auvylet.dmg`, `Auvylet.zip`, and browser extension packages).
 
-If macOS blocks the first launch of an unnotarized release, open **System Settings → Privacy & Security → Open Anyway** for Auvylet, then confirm. Releases built without the project's Apple signing credentials require this graphical approval.
+1. Open **Auvylet.dmg**, drag **Auvylet.app** into **Applications**, and eject the disk image.
+2. Launch **Auvylet** from Applications.
+3. Hover over or click the notch to expand. Press `Cmd+Option+Space` to toggle Clipboard from any app.
 
-## Finish setup inside Auvylet
+If macOS blocks the first launch of an unnotarized build, open **System Settings > Privacy & Security > Open Anyway** and confirm.
 
-### Battery charge limit
+---
 
-Open the **Battery** tab or **Settings**. Battery setup is shown near the top of both.
+## Browser Media Setup
 
-- If **Enable** appears, choose it and approve the macOS administrator dialog. The battery controls are already included in the app.
-- If **Update** appears after replacing Auvylet, choose it to update the installed battery controls too.
-- Choose your charge limit using the slider or presets, then turn on the charge limit toggle.
-- **Repair** reinstalls battery controls if charging stops following your limit. **Remove Battery Helper** restores normal charging and removes the helper.
+Auvylet detects **Spotify**, **Apple Music**, and **VLC** automatically, and falls back to active system audio on macOS 14.2+. For full track metadata, thumbnails, seek bars, and per-tab switching in browsers, follow your browser's guide:
 
-On Macs that support the built-in macOS charge limit, Auvylet uses that setting directly and needs no helper setup. Available limits depend on your hardware and macOS: supported native limits are generally 80–100%; helper-based limits support 50–100%. The app shows when charging control is unavailable instead of claiming a limit is active.
+| Browser | Setup | Guide |
+| :-- | :-- | :-- |
+| **Safari** | Native macOS Apple Events (no extension) | [Safari Setup](setup/safari/README.md) |
+| **Firefox / Zen** | WebExtension (`about:debugging#/runtime/this-firefox` & AMO) | [Firefox Setup](setup/firefox/README.md) |
+| **Chrome, Brave, Edge, Arc, Vivaldi, Opera** | Chromium MV3 extension (`setup/chromium/extension/`) | [Chromium Setup](setup/chromium/README.md) |
 
-A battery charge limit continues working when Auvylet is closed. Caffeine ends when you turn it off or quit Auvylet.
-
-### Start at login
-
-Open **Control Center → Appearance → Launch at Login**. The app shows the live macOS state, including pending approval and registration errors. **Open Login Items** goes directly to approval settings. If native registration is rejected in your environment, **Install LaunchAgent Fallback** creates an entry for the next login. `flux autostart on|off|status` uses the same app-owned manager.
+---
 
 ## Features
 
-### The notch workspace
+- **Media**: Auto-switches to whichever app or browser tab is actively playing, with thumbnails, seek bar, multi-source pills, and system volume control.
+- **Live Transfers & Progress**: Displays a circular progress ring in the notch wings for browser downloads (`.crdownload`, `.download`, `.part`), Shelf AirDrop transfers, and custom script/app tasks with speed and ETA.
+  ```sh
+  open -g "auvylet://progress?id=export&title=Video%20export&value=42&kind=upload"
+  open -g "auvylet://progress?id=export&done=1"
+  # or:
+  scripts/auvylet-progress export "Video export" 42 "420 / 1000 frames" upload
+  scripts/auvylet-progress export done
+  ```
+- **Clipboard**: Encrypted history for text, rich text, images, and files; Recent/Pinned tabs, type and size filters, bulk selection, and password-manager exclusion.
+- **Notifications**: Local, opt-in Notification Center reader (requires **Full Disk Access** in System Settings > Privacy & Security).
+- **Shelf & Favorites**: Drag files onto the notch, auto-collect recent screenshots, organize into folders, and AirDrop with live transfer progress.
+- **Quick Note & Timer**: Local scratchpad with optional Apple Notes sync, plus named timers and Pomodoro sessions.
+- **Agenda, Battery & Keep Awake**: Calendar events and reminders with meeting join links, native/helper charge limits, and idle display-sleep prevention.
 
-A black panel expands from the notch when you hover. Pin it to stay open, move away to close it, or press Escape. The panel accounts for the camera housing and follows display changes; displays without a notch use the top center.
+---
 
-- Existing Clipboard, Battery and Caffeine controls now live in the notch. Only internet speed stays in the menu bar.
-- Home shows media, live CPU/RAM/battery and quick actions. Internet speed appears only in the menu bar.
-- Music, Spotify, VLC and browser audio/video have individual integrations. Firefox uses the bundled browser add-on after **Media → Set up Firefox**; Chrome, Safari and Arc can expose separate tabs through browser scripting.
-- Notification Center reading is local and opt-in with Full Disk Access; its private database format can vary by macOS version. Clear/Remove dismiss Auvylet's copies.
-- Drop files on the notch, collect screenshots, organize Shelf folders, select multiple files and drag them into other apps.
-- Notes save locally as you type, with optional Apple Notes sync. Named timers and configurable Pomodoro sessions support looping system/custom audio, Stop and Snooze.
-- Volume changes show a bar; brightness hardware keys show relative feedback. Camera/microphone indicators use available device/process information.
-- The existing Control Center remains available for advanced preferences, battery helper setup and inspection. The updater still checks GitHub Releases and asks before installation.
+## Shortcuts
 
-See [the notch guide](docs/NOTCH.md) for permissions, platform limitations, progress scripting and verification steps.
-
-### Clipboard
-
-- Search your clipboard history instantly.
-- Keep text, rich text, images and files.
-- **Recent** contains only unpinned clips; **Pinned** contains only pinned clips. Pinning moves an item immediately between tabs without changing its timestamp.
-- Filter by text, link, code, color, image or file, and by byte-size ranges. Each row shows its capture-time size.
-- Select with checkboxes, ⌘-click, Shift-click or ⌘A. Quick selectors include type, >1 MB, >5 MB, largest ten and a custom KB/MB threshold. Selectors include every filtered match, beyond the loaded page.
-- Bulk pin/unpin, delete or clear a selection with a combined-size readout. Large or pinned batches require confirmation. Large deletions reclaim database space automatically.
-- Pinned clips survive all automatic retention and CLI pruning.
-- Skip items marked as concealed by password managers, including passwords and one-time codes.
-- Set age, size and history limits, configure ignored source bundle IDs, pause recording, and clear unpinned history from the clipboard cleanup menu. Concealed and transient markers are always excluded.
-
-### Battery
-
-- View battery, charger, health and power information.
-- Choose a supported charge limit to reduce time spent at a full charge.
-- Set up, update, repair and remove battery controls through the app.
-
-### Speed
-
-- See live upload and download rates in the menu bar, including a readable zero when idle.
-- A paused monitor shows **Off** instead of disappearing; an offline connection shows a dash. Menu bar visibility is a separate setting.
-- Use `flux net enable` to enable the monitor and show its menu bar item, or `flux net status` to inspect the running meter.
-- View today's, this month's and the current session's data usage.
-- Manage bandwidth history from Settings.
-
-### Caffeine
-
-- Find **Caffeine** immediately after **Speed**.
-- Turn on **Keep awake** to prevent idle display sleep while reading, presenting or focusing.
-- Set a default session duration and stop automatically at a configurable low battery threshold.
-- Close the popover while Caffeine keeps running. Turn it off to restore normal display sleep.
-
-## Update graphically
-
-Auvylet checks GitHub Releases after an overdue launch check and daily thereafter, and asks before installation. Use **Appearance → Check for Updates** in the Control Center for a manual check. Release notes, download progress and errors are shown in a native update window.
-
-Downloads use the ZIP release asset, falling back to DMG, with published checksums and bundle/version/signature validation. Replacement stages on the destination volume, preserves the old app until the swap succeeds, repairs existing CLI symlinks and relaunches. Your clipboard history and settings are kept. Failed installation diagnostics are retained at `~/Library/Logs/FluxBar/update.log`. See [architecture and verification notes](docs/OVERHAUL.md) for the reference updater adaptation and validation boundaries.
-
-You can also download a newer DMG, quit Auvylet, and drag the new copy into Applications, choosing **Replace** in Finder. Reopen Auvylet and choose **Update** in Battery or Settings if battery controls need updating. If in-app updating is blocked by a read-only location or folder permissions, use this same Finder replacement flow.
-
-## Keyboard shortcuts
-
-In ClipBar (enable Accessibility in Appearance for direct pasting):
+Enable Accessibility for Auvylet in System Settings to paste directly with `Return`.
 
 | Key | Action |
 | :-- | :-- |
-| `↑` `↓` | Move selection |
-| `Return` | Paste into your last app (copies only until Accessibility is enabled) |
-| `⌘P` | Pin or unpin |
-| `⌘Backspace` | Delete the selected clip or selection |
-| `Space` | Preview the focused clip |
-| `⌘A` | Select every filtered clip (outside search editing) |
-| `⌘Click` / `ShiftClick` | Toggle / range selection |
-| `⌘1` … `⌘9` | Copy one of the first nine clips |
-| `Esc` | Clear search, then close the popover |
+| `Cmd+Option+Space` | Toggle notch Clipboard from any app |
+| `Up` / `Down` | Move selection |
+| `Return` | Paste into the previous app |
+| `Cmd+P` | Pin or unpin |
+| `Cmd+Backspace` | Delete selected clip(s) |
+| `Space` | Preview focused clip |
+| `Cmd+A` | Select all matching clips |
+| `Cmd+1` .. `Cmd+9` | Copy one of the first nine clips |
+| `Esc` | Clear selection, or close notch |
 
-## Troubleshooting
-
-<details>
-<summary><b>I opened Auvylet but cannot find it</b></summary>
-
-Reopen Auvylet from Applications or Spotlight to bring the notch forward. `flux open` and the global shortcut work even when the internet speed meter is hidden. Advanced preferences are available in the notch’s Settings tab.
-
-</details>
-
-<details>
-<summary><b>The battery limit is not working</b></summary>
-
-1. Open **Battery** and check the setup message near the top. Choose **Enable**, **Update** or **Repair** if offered, and approve macOS authorization.
-2. Check that the charge limit toggle is on and the selected limit is supported. A cancelled approval does not enable the limit.
-3. If Auvylet uses the macOS charge limit, close System Settings before changing it in Auvylet; an open Battery settings window can save its old value back.
-4. Quit other charge-limit apps so they do not compete for charging control.
-5. A battery may settle a few percent above or below the selected limit. Unsupported hardware or macOS charging controls cannot be enabled by installing a different way.
-
-</details>
-
-<details>
-<summary><b>An update will not install</b></summary>
-
-Quit Auvylet and replace it from the latest DMG using Finder. Keep it in Applications, eject the disk image and reopen the installed copy. Your history and settings are stored separately from the app.
-
-</details>
-
-<details>
-<summary><b>A copied item does not appear</b></summary>
-
-Check that recording is not paused. Use the Pause/Resume control in Clipboard, and check type/size filters and the Pinned tab. Concealed items from password managers are intentionally skipped.
-
-</details>
-
-## Remove Auvylet with Finder
-
-1. Turn off the battery charge limit in **Battery**.
-2. In **Battery** or **Settings**, choose **Remove Battery Helper** if shown and approve the macOS dialog. If **Remove Old Battery Helper** appears, remove that too.
-3. Turn off **Start at Login** in Settings.
-4. Choose **Quit Auvylet** in Appearance, then move Auvylet from Applications to Trash.
-
-Clipboard history and preferences are kept separately. To erase history, select all in Recent and Pinned in turn, then choose Delete before quitting.
-
-## Privacy and efficiency
-
-Auvylet has no analytics or telemetry. Clipboard history stays on your Mac; images and large attachments are stored encrypted using a key in Keychain. Update checks go to GitHub Releases and can be turned off in Settings.
-
-The popover releases its view tree when closed. The Control Center also releases its content when closed, minimized or fully covered, restoring the selected page when visible again. Lists use paginated metadata, asynchronous bounded thumbnail caching and debounced indexed search. The live RAM badge reports physical footprint (including compressed memory); ~20 MB is a target, not a guarantee for debug builds or an open SwiftUI window. Network sampling slows down in the background and stops during sleep; battery readings use macOS power notifications. Caffeine uses a macOS power assertion, which is released when Auvylet exits.
-
-## Data locations
-
-| Data | Location |
-| :-- | :-- |
-| Clipboard history | `~/Library/Application Support/ClipSuite/clips.db` |
-| Images, attachments, network usage | `~/Library/Application Support/FluxBar/` |
-| Native charge limit | Managed by macOS; visible in System Settings → Battery |
-| Helper-based charge settings | `/Library/Application Support/Auvylet/charge-limit.json` |
-| Battery helper | `/Library/PrivilegedHelperTools/com.fluxbar.powerd` |
+---
 
 ## Development
 
 ```sh
-make dev                     # build an ad-hoc-signed DEBUG .app and open the notch
-.build/debug/flux open       # open the running app’s notch
-make test                    # run the discovered Swift Testing suite
+make dev                            # build debug Auvylet.app and launch in notch preview mode
+make test                           # run all Swift test suites
+node --test Tests/BrowserAddonTests/browser-media.test.cjs
+bash scripts/package-extensions.sh  # package Firefox & Chromium extensions into dist/
 ```
 
-The local app lives at `.build/dev/Auvylet.app`. No release is installed or published. Automatic update checks are disabled for the development launch; manual checks remain available. Development uses the same history and settings as your installed copy, so keep one Auvylet process running. See [command-line documentation](docs/COMMAND_LINE.md) and [audit notes](docs/OVERHAUL.md).
+GitHub Actions workflows:
+- `ci.yml`: macOS build, Swift/JS/Python test suites, and universal DMG/ZIP packaging.
+- `extensions.yml`: Browser extension validation, JS tests, and downloadable extension artifacts.
+- `release.yml`: Tagged releases (`v*`) publishing `Auvylet.dmg`, `Auvylet.zip`, and both browser extension packages.
 
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for source builds, tests and release packaging. Bug reports and ideas are welcome in [Issues](https://github.com/rimu-7/fluxbar/issues).
-
-Optional scripting tools remain bundled for advanced use; see [command-line documentation](docs/COMMAND_LINE.md). They are not needed for installation, setup or everyday use.
+See [docs/NOTCH.md](docs/NOTCH.md), [docs/NOTCH_INTEGRATIONS.md](docs/NOTCH_INTEGRATIONS.md), [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md), and [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 
 ## License
 
