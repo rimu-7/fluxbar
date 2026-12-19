@@ -69,9 +69,9 @@ Auvylet detects **Spotify**, **Apple Music**, and **VLC** automatically, and fal
 
 | Browser | Setup | Guide |
 | :-- | :-- | :-- |
-| **Safari** | Native macOS Apple Events (no extension) | [Safari Setup](setup/safari/README.md) |
-| **Firefox / Zen** | WebExtension (`about:debugging#/runtime/this-firefox` & AMO) | [Firefox Setup](setup/firefox/README.md) |
-| **Chrome, Brave, Edge, Arc, Vivaldi, Opera** | Chromium MV3 extension (`setup/chromium/extension/`) | [Chromium Setup](setup/chromium/README.md) |
+| **Safari** | Native macOS Apple Events (no extension) | [Safari Setup](setup/safari) |
+| **Firefox / Zen** | WebExtension (`about:debugging#/runtime/this-firefox` & AMO) | [Firefox Setup](setup/firefox) |
+| **Chrome, Brave, Edge, Arc, Vivaldi, Opera** | Chromium MV3 extension (`setup/chromium/extension/`) | [Chromium Setup](setup/chromium) |
 
 ---
 
