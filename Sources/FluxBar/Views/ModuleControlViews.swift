@@ -34,7 +34,7 @@ struct BatteryControlView: View {
                 FluxPanel(tint: FluxPalette.battery) {
                     VStack(alignment: .leading, spacing: 16) {
                         FluxCardHeader(title: "Charge limit", subtitle: "Spend less time sitting at a full charge.", symbol: "battery.75", tint: FluxPalette.battery)
-                        FluxSettingsRow("Protect with a charge cap", subtitle: battery.method == .unavailable ? "Charge controls are not supported by this Mac." : "The limit continues working when FluxBar is closed.") {
+                        FluxSettingsRow("Protect with a charge cap", subtitle: battery.method == .unavailable ? "Charge controls are not supported by this Mac." : "The limit continues working when Auvylet is closed.") {
                             Toggle("Charge cap", isOn: Binding(get: { battery.isLimiterEnabled }, set: battery.setLimiterEnabled)).labelsHidden().toggleStyle(.switch).tint(FluxPalette.battery)
                         }
                         HStack(alignment: .firstTextBaseline) {
@@ -206,7 +206,7 @@ struct CaffeineControlView: View {
                         FluxSettingsRow("Caffeine module") { Toggle("Caffeine module", isOn: fluxSetting(\.isCaffeineEnabled)).labelsHidden().toggleStyle(.switch).tint(FluxPalette.caffeine) }
                     }
                 }
-                Label("Caffeine ends when its timer expires, your battery reaches the safeguard, or FluxBar quits.", systemImage: "checkmark.shield")
+                Label("Caffeine ends when its timer expires, your battery reaches the safeguard, or Auvylet quits.", systemImage: "checkmark.shield")
                     .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.horizontal, 26).padding(.bottom, 26)
         }

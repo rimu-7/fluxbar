@@ -56,7 +56,9 @@ public struct PopoverRootView: View {
                 .sheet(isPresented: Binding(get: { previewID != nil }, set: { if !$0 { previewID = nil } })) {
                     VStack(spacing: 12) {
                         HStack { Text("Clip preview").font(.headline); Spacer(); Button("Done") { previewID = nil }.keyboardShortcut(.cancelAction) }
-                        ClipInspectorView(item: viewModel.clips.first { $0.id == previewID }, onCopy: { if let focused { viewModel.copyClip(focused) } })
+                        ClipInspectorView(item: viewModel.clips.first { $0.id == previewID }, onCopy: {
+                            if let item = viewModel.clips.first(where: { $0.id == previewID }) { viewModel.copyClip(item) }
+                        })
                     }.padding(20).frame(width: 620, height: 530).background(FluxGlassBackground())
                 }
         }
@@ -199,7 +201,7 @@ public struct PopoverRootView: View {
             let editing = event.window?.firstResponder is NSTextView
             let command = event.modifierFlags.contains(.command)
             if command && event.charactersIgnoringModifiers?.lowercased() == "a" && !editing { viewModel.selectMatching(); return nil }
-            if event.keyCode == 53 && !viewModel.selectedIDs.isEmpty { viewModel.selectedClips = [:]; viewModel.selectionMode = false; return nil }
+            if event.keyCode == 53 && (viewModel.selectionMode || !viewModel.selectedIDs.isEmpty) { viewModel.selectedClips = [:]; viewModel.selectionMode = false; return nil }
             if editing { return event }
             switch event.keyCode {
             case 125: viewModel.selectNext(); return nil

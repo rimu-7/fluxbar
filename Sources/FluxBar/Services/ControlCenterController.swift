@@ -20,7 +20,7 @@ final class ControlCenterController: NSObject, NSWindowDelegate {
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-            window.title = "FluxBar Control Center"
+            window.title = "Auvylet Control Center"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
@@ -33,12 +33,11 @@ final class ControlCenterController: NSObject, NSWindowDelegate {
             window.setFrameAutosaveName("FluxBarControlCenter")
             window.center()
             self.window = window
-            settingsSubscription = ClipBarViewModel.shared.$settings.sink { [weak self] settings in
-                guard self?.isVisible == true else { return }
-                NSApp.setActivationPolicy(settings.showDockWhenOpen ? .regular : .accessory)
+            settingsSubscription = ClipBarViewModel.shared.$settings.sink { _ in
+                NSApp.setActivationPolicy(.accessory)
             }
         }
-        NSApp.setActivationPolicy(ClipBarViewModel.shared.settings.showDockWhenOpen ? .regular : .accessory)
+        NSApp.setActivationPolicy(.accessory)
         resumeContent()
         NSApp.activate(ignoringOtherApps: true)
         if let window, window.frame.width < 960 || window.frame.height < 680 { window.setContentSize(NSSize(width: 1180, height: 820)) }
@@ -94,10 +93,10 @@ final class ControlCenterController: NSObject, NSWindowDelegate {
                     ControlNavigation.shared.section = .overview
                 }
                 for (name, appearance, size) in [
-                    ("dark-compact", NSAppearance.Name.darkAqua, NSSize(width: 960, height: 650)),
+                    ("dark-compact", NSAppearance.Name.darkAqua, NSSize(width: 960, height: 680)),
                     ("dark-regular", NSAppearance.Name.darkAqua, NSSize(width: 1180, height: 820)),
                     ("dark-wide", NSAppearance.Name.darkAqua, NSSize(width: 1480, height: 900)),
-                    ("light-compact", NSAppearance.Name.aqua, NSSize(width: 960, height: 650)),
+                    ("light-compact", NSAppearance.Name.aqua, NSSize(width: 960, height: 680)),
                     ("light-regular", NSAppearance.Name.aqua, NSSize(width: 1180, height: 820)),
                     ("light-wide", NSAppearance.Name.aqua, NSSize(width: 1480, height: 900))
                 ] {
@@ -120,7 +119,7 @@ final class ControlCenterController: NSObject, NSWindowDelegate {
                 StatusBarManager.shared.captureOverview(to: directory.appendingPathComponent("menu-overview.png"))
                 StatusBarManager.shared.closePopover()
                 ControlNavigation.shared.section = .overview
-            } catch { NSLog("FluxBar visual capture: %@", error.localizedDescription) }
+            } catch { NSLog("Auvylet visual capture: %@", error.localizedDescription) }
         }
     }
     #endif

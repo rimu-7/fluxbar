@@ -7,9 +7,9 @@ VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$ROOT/Sources/Clip
   echo "Invalid release version: $VERSION" >&2; exit 1;
 }
 if [ -n "${1:-}" ] && [ "$1" != "v$VERSION" ]; then
-  echo "Tag $1 does not match FluxBar version $VERSION" >&2; exit 1
+  echo "Tag $1 does not match Auvylet version $VERSION" >&2; exit 1
 fi
 NOTES="$ROOT/docs/releases/v$VERSION.md"
 test -s "$NOTES" || { echo "Missing release notes: $NOTES" >&2; exit 1; }
-grep -Fxq "# FluxBar $VERSION" "$NOTES" || { echo "Release notes heading does not match $VERSION" >&2; exit 1; }
-printf 'Release metadata verified: FluxBar %s\n' "$VERSION"
+grep -Eq "^# (Auvylet|FluxBar) $VERSION$" "$NOTES" || { echo "Release notes heading does not match $VERSION" >&2; exit 1; }
+printf 'Release metadata verified: Auvylet %s\n' "$VERSION"

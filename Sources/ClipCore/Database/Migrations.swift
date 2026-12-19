@@ -224,7 +224,7 @@ public enum Migrations {
                 if format == "image", let payload = Data.fromDatabaseValue(values[3]) {
                     if let ref = String(data: payload, encoding: .utf8), ref.hasPrefix("blob://") {
                         guard let original = ClipBlobManager.shared.retrieveBlob(reference: ref) else {
-                            throw DatabaseError(message: "Unlock the clipboard encryption key in Keychain and restart FluxBar to migrate image sizes.")
+                            throw DatabaseError(message: "Unlock the clipboard encryption key in Keychain and restart Auvylet to migrate image sizes.")
                         }
                         return Int64(original.count)
                     }

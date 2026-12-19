@@ -225,7 +225,7 @@ public final class BatteryViewModel: ObservableObject {
                 try await PowerHelperManager.installWithAdminPrompt(config: config)
                 isLimiterEnabled = config.isEnabled
                 statusMessage = config.isEnabled
-                    ? "Battery controls are ready. Charging will hold at \(config.limit)%, even when FluxBar is closed."
+                    ? "Battery controls are ready. Charging will hold at \(config.limit)%, even when Auvylet is closed."
                     : "Battery controls are ready. The charge limit is off."
             } catch {
                 // Restore actual state after a cancelled or failed setup, rather than leaving

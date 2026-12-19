@@ -99,7 +99,7 @@ public enum PowerHelperManager {
             .replacingOccurrences(of: "\"", with: "\\\"")
             .replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "\r", with: "\\r")
-        return "do shell script \"\(escaped)\" with prompt \"FluxBar needs permission to manage battery charging.\" with administrator privileges"
+        return "do shell script \"\(escaped)\" with prompt \"Auvylet needs permission to manage battery charging.\" with administrator privileges"
     }
 
     static func shellCommand(executable: String, arguments: [String]) -> String {

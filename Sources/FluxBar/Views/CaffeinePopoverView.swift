@@ -15,7 +15,7 @@ public struct CaffeinePopoverView: View {
                 Text("Duration applies to the next session. Set 0 for unlimited time.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Text("Your display stays awake while Caffeine is active, even after closing this popover. It stops at the timer, at your low battery threshold, or when FluxBar quits.").foregroundStyle(.secondary)
+                Text("Your display stays awake while Caffeine is active, even after closing this popover. It stops at the timer, at your low battery threshold, or when Auvylet quits.").foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
     }

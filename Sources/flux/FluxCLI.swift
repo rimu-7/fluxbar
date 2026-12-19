@@ -661,7 +661,7 @@ func waitFor<T>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
 }
 
 struct OpenCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "open", abstract: "Open FluxBar Control Center", aliases: ["ui"])
+    static let configuration = CommandConfiguration(commandName: "open", abstract: "Open FluxBar in the notch", aliases: ["ui"])
     func run() throws { print(try AppCommandBridge.send("open")) }
 }
 struct MenuBarCommand: ParsableCommand {

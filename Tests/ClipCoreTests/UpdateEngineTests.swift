@@ -64,7 +64,7 @@ final class UpdateEngineTests {
             _ = try UpdateEngine.update(from: release, currentVersion: "1.2.0")
             Issue.record("Expected missingAsset")
         } catch {
-            #expect((error as? UpdateError) == (.missingAsset("FluxBar.zip or FluxBar.dmg")))
+            #expect((error as? UpdateError) == (.missingAsset("Auvylet.zip or Auvylet.dmg (legacy FluxBar assets are also supported)")))
         }
     }
 
@@ -79,6 +79,32 @@ final class UpdateEngineTests {
         try Data("hello".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         #expect((try UpdateEngine.sha256(of: file)) == ("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
+    }
+
+    @Test func rebrandedAssetsTakePriorityWithLegacyFallback() throws {
+        let both = try UpdateEngine.decodeRelease(releaseJSON(tag: "v2.0.0", assets: ["FluxBar.zip", "Auvylet.zip", "Auvylet.zip.sha256"]))
+        let available = try UpdateEngine.update(from: both, currentVersion: "1.4.0")
+        let update = try #require(available)
+        #expect(update.zip.name == "Auvylet.zip")
+        #expect(update.checksum?.name == "Auvylet.zip.sha256")
+        let legacy = try UpdateEngine.decodeRelease(releaseJSON(tag: "v2.0.0"))
+        #expect(try UpdateEngine.update(from: legacy, currentVersion: "1.4.0")?.zip.name == "FluxBar.zip")
+        let dmg = try UpdateEngine.decodeRelease(releaseJSON(tag: "v2.0.0", assets: ["Auvylet.dmg"]))
+        #expect(try UpdateEngine.update(from: dmg, currentVersion: "1.4.0")?.zip.name == "Auvylet.dmg")
+    }
+
+    @Test func unpackedBundleAcceptsOnlyNewAndLegacyNames() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("Other.app"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        do { _ = try UpdateEngine.unpackedApp(in: directory); Issue.record("Unrelated app should not be selected") }
+        catch { #expect(error is UpdateError) }
+        let legacy = directory.appendingPathComponent("FluxBar.app")
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        #expect(try UpdateEngine.unpackedApp(in: directory).path == legacy.path)
+        let current = directory.appendingPathComponent("Auvylet.app")
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        #expect(try UpdateEngine.unpackedApp(in: directory).path == current.path)
     }
 
     // MARK: - Swap script
@@ -125,7 +151,7 @@ final class UpdateEngineTests {
         #expect(!(fm.fileExists(atPath: work.path)), Comment(rawValue: "work folder is cleaned up on success"))
         let trashed = try fm.contentsOfDirectory(atPath: home.appendingPathComponent(".Trash").path)
         #expect((trashed.count) == (1))
-        #expect(trashed.first?.hasPrefix("FluxBar ") ?? false)
+        #expect(trashed.first?.hasPrefix("Auvylet ") ?? false)
         let leftovers = try fm.contentsOfDirectory(atPath: apps.path)
         #expect((leftovers) == (["FluxBar.app"]))
     }

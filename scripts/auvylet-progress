@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Report task progress to Auvylet's notch Progress tab using atomic JSON writes.
+#
+# Usage:
+#   scripts/auvylet-progress <id> <title> <0-100|indeterminate|done|fail|cancel> [detail]
+#   scripts/auvylet-progress <id> done|fail|cancel|remove
+set -euo pipefail
+
+if [ "$#" -lt 2 ]; then
+  echo "Usage: $(basename "$0") <id> <title> <0-100|indeterminate|done|fail|cancel> [detail]" >&2
+  echo "       $(basename "$0") <id> done|fail|cancel|remove" >&2
+  exit 1
+fi
+
+ID="$1"
+SAFE_ID="$(printf '%s' "$ID" | tr -c 'A-Za-z0-9._-' '_' | sed 's/^\.*//;s/\.*$//')"
+[ -z "$SAFE_ID" ] && SAFE_ID="task"
+SAFE_ID="${SAFE_ID:0:80}"
+
+DIR="$HOME/Library/Application Support/FluxBar/Progress"
+mkdir -p "$DIR"
+TARGET="$DIR/$SAFE_ID.json"
+
+if [ "$#" -eq 2 ]; then
+  ACTION="$2"
+  TITLE="$ID"
+  DETAIL=""
+else
+  TITLE="$2"
+  ACTION="$3"
+  DETAIL="${4:-}"
+fi
+
+if [ "$ACTION" = "remove" ] || [ "$ACTION" = "clear" ]; then
+  rm -f "$TARGET"
+  exit 0
+fi
+
+python3 - "$TARGET" "$ID" "$TITLE" "$ACTION" "$DETAIL" <<'PY'
+import datetime, json, os, sys, tempfile
+
+target, task_id, title, action, detail = sys.argv[1:6]
+existing = {}
+if os.path.exists(target):
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            existing = json.load(f)
+    except Exception:
+        existing = {}
+
+if title == task_id and existing.get("title"):
+    title = existing["title"]
+
+low = action.lower()
+status = "running"
+fraction = None
+if low in ("done", "completed", "finish", "finished"):
+    status = "completed"
+    fraction = 1.0
+elif low in ("fail", "failed", "error"):
+    status = "failed"
+    fraction = existing.get("fraction")
+elif low in ("cancel", "cancelled", "canceled"):
+    status = "cancelled"
+    fraction = existing.get("fraction")
+elif low in ("indeterminate", "null", "none", "-"):
+    status = "running"
+    fraction = None
+else:
+    val = float(action)
+    if val < 0:
+        val = 0.0
+    if val > 100:
+        val = 100.0
+    fraction = val / 100.0
+
+record = {
+    "id": task_id,
+    "title": title,
+    "fraction": fraction,
+    "status": status,
+    "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+}
+if detail:
+    record["detail"] = detail
+
+fd, tmp = tempfile.mkstemp(prefix=".progress-", suffix=".json", dir=os.path.dirname(target))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(record, f)
+    os.replace(tmp, target)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
+PY

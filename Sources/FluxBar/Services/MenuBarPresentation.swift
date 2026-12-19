@@ -13,18 +13,12 @@ enum MenuBarPresentation {
 
     /// Icon preferences do not enable or disable the underlying modules.
     static func isVisible(_ tab: FluxBarTab, settings: AppSettings, caffeineActive: Bool) -> Bool {
-        guard settings.showInMenuBar else { return false }
-        switch tab {
-        case .clipboard: return settings.showClipboardModule
-        case .battery: return settings.showBatteryModule
-        case .speedMeter: return settings.showNetworkModule
-        case .caffeine: return settings.showCaffeineModule && settings.isCaffeineEnabled && caffeineActive
-        }
+        settings.showInMenuBar && tab == .speedMeter && settings.showNetworkModule
     }
 
     // A non-template palette image keeps the active indicator orange in either menu bar appearance.
     @MainActor static let caffeineImage: NSImage? = {
-        let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "FluxBar Caffeine is active")?
+        let image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Auvylet Caffeine is active")?
             .withSymbolConfiguration(.init(paletteColors: [.systemOrange]))
         image?.isTemplate = false
         image?.size = NSSize(width: 18, height: 18)

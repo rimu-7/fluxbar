@@ -1,14 +1,14 @@
 #!/bin/bash
-# FluxBar installer
+# Auvylet installer
 #
 #   curl -fsSL https://raw.githubusercontent.com/rimu-7/fluxbar/main/scripts/install.sh | bash
 #
 # Options (pass after `bash -s --`):
 #   --version X.Y.Z   install a specific release (default: latest)
-#   --dir PATH        where to put FluxBar.app (default: /Applications, or ~/Applications)
+#   --dir PATH        where to put Auvylet.app (default: /Applications, or ~/Applications)
 #   --bin-dir PATH    where to link the `flux` and `clip` commands
-#   --no-launch       don't open FluxBar after installing
-#   --uninstall       remove FluxBar, its commands and the battery helper (keeps your clipboard history)
+#   --no-launch       don't open Auvylet after installing
+#   --uninstall       remove Auvylet, its commands and the battery helper (keeps your clipboard history)
 #   --purge           with --uninstall, also delete clipboard history and settings
 #
 # Environment: FLUXBAR_REPO=owner/repo, FLUXBAR_ZIP=/local/FluxBar.zip (offline / testing)
@@ -40,9 +40,9 @@ info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Darwin" ] || die "FluxBar runs on macOS only."
+[ "$(uname -s)" = "Darwin" ] || die "Auvylet runs on macOS only."
 MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
-[ "$MACOS_MAJOR" -ge 13 ] || die "FluxBar needs macOS 13 Ventura or newer."
+[ "$MACOS_MAJOR" -ge 13 ] || die "Auvylet needs macOS 13 Ventura or newer."
 
 writable_dir() { [ -d "$1" ] && [ -w "$1" ]; }
 
@@ -63,7 +63,7 @@ pick_bin_dir() {
 
 quit_running_app() {
   if pgrep -xq FluxBar; then
-    info "Quitting running FluxBar"
+    info "Quitting running Auvylet / FluxBar"
     osascript -e 'quit app id "com.fluxbar.FluxBar"' >/dev/null 2>&1 || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -xq FluxBar || break; sleep 0.3; done
     pkill -x FluxBar 2>/dev/null || true
@@ -72,7 +72,9 @@ quit_running_app() {
 
 find_installed_app() {
   for d in "$APP_DIR" /Applications "$HOME/Applications"; do
-    [ -n "$d" ] && [ -d "$d/FluxBar.app" ] && { echo "$d/FluxBar.app"; return; }
+    for name in Auvylet.app FluxBar.app; do
+      [ -n "$d" ] && [ -d "$d/$name" ] && { echo "$d/$name"; return; }
+    done
   done
 }
 
@@ -83,11 +85,16 @@ if [ "$UNINSTALL" = 1 ]; then
     info "Removing the battery helper (asks for your password)"
     sudo /Library/PrivilegedHelperTools/com.fluxbar.powerd uninstall || warn "Could not remove the battery helper."
   fi
-  APP="$(find_installed_app || true)"
-  [ -n "$APP" ] && { info "Removing $APP"; rm -rf "$APP"; }
+  for directory in "$APP_DIR" /Applications "$HOME/Applications"; do
+    [ -n "$directory" ] || continue
+    for name in Auvylet.app FluxBar.app; do
+      APP="$directory/$name"
+      [ ! -d "$APP" ] || { info "Removing $APP"; rm -rf "$APP"; }
+    done
+  done
   for d in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" ${BIN_DIR:+"$BIN_DIR"}; do
     for c in flux clip; do
-      if [ -L "$d/$c" ] && [[ "$(readlink "$d/$c")" == *FluxBar.app* ]]; then rm -f "$d/$c"; fi
+      if [ -L "$d/$c" ] && { [[ "$(readlink "$d/$c")" == *FluxBar.app* ]] || [[ "$(readlink "$d/$c")" == *Auvylet.app* ]]; }; then rm -f "$d/$c"; fi
     done
   done
   for LABEL in com.fluxbar.FluxBar com.rimu.fluxbar com.notchkit.NotchKit com.clipsuite.ClipBar; do
@@ -99,7 +106,7 @@ if [ "$UNINSTALL" = 1 ]; then
     rm -rf "$HOME/Library/Application Support/FluxBar" "$HOME/Library/Application Support/ClipSuite"
     security delete-generic-password -s com.notchkit.clipcore >/dev/null 2>&1 || true
   fi
-  bold "FluxBar removed."
+  bold "Auvylet removed."
   exit 0
 fi
 
@@ -115,9 +122,13 @@ else
   else
     BASE="https://github.com/$REPO/releases/download/v$VERSION"
   fi
-  info "Downloading FluxBar ($VERSION)"
-  curl -fL --progress-bar "$BASE/FluxBar.zip" -o "$TMP/FluxBar.zip" || die "Download failed. Check https://github.com/$REPO/releases"
-  if curl -fsSL "$BASE/FluxBar.zip.sha256" -o "$TMP/FluxBar.zip.sha256" 2>/dev/null; then
+  info "Downloading Auvylet ($VERSION)"
+  ASSET=Auvylet.zip
+  if ! curl -fL --progress-bar "$BASE/$ASSET" -o "$TMP/FluxBar.zip"; then
+    ASSET=FluxBar.zip
+    curl -fL --progress-bar "$BASE/$ASSET" -o "$TMP/FluxBar.zip" || die "Download failed. Check https://github.com/$REPO/releases"
+  fi
+  if curl -fsSL "$BASE/$ASSET.sha256" -o "$TMP/FluxBar.zip.sha256" 2>/dev/null; then
     EXPECTED="$(awk '{print $1}' "$TMP/FluxBar.zip.sha256")"
     ACTUAL="$(shasum -a 256 "$TMP/FluxBar.zip" | awk '{print $1}')"
     [ "$EXPECTED" = "$ACTUAL" ] || die "Checksum mismatch, download may be corrupted."
@@ -127,22 +138,26 @@ else
 fi
 
 ditto -x -k "$TMP/FluxBar.zip" "$TMP/unpacked" || die "Could not unpack FluxBar.zip"
-[ -d "$TMP/unpacked/FluxBar.app" ] || die "FluxBar.app not found in the download."
-codesign --verify --strict "$TMP/unpacked/FluxBar.app" 2>/dev/null || die "FluxBar.app signature is invalid."
+SOURCE_APP="$TMP/unpacked/Auvylet.app"
+[ -d "$SOURCE_APP" ] || SOURCE_APP="$TMP/unpacked/FluxBar.app"
+[ -d "$SOURCE_APP" ] || die "Auvylet.app not found in the download."
+codesign --verify --strict "$SOURCE_APP" 2>/dev/null || die "App signature is invalid."
 
 # ------------------------------------------------------------------ install
 pick_app_dir
 pick_bin_dir
 quit_running_app
 
-APP="$APP_DIR/FluxBar.app"
+APP="$APP_DIR/Auvylet.app"
+EXISTING_APP="$APP"
+if [ ! -e "$APP" ] && [ -d "$APP_DIR/FluxBar.app" ]; then EXISTING_APP="$APP_DIR/FluxBar.app"; fi
 info "Installing to $APP"
-STAGED="$APP_DIR/.FluxBar-staged-$$.app"
-BACKUP="$APP_DIR/.FluxBar-previous-$$.app"
-ditto "$TMP/unpacked/FluxBar.app" "$STAGED" || die "Could not stage FluxBar; existing installation is unchanged."
-if [ -e "$APP" ]; then mv "$APP" "$BACKUP" || { rm -rf "$STAGED"; die "Could not move the existing app aside."; }; fi
+STAGED="$APP_DIR/.Auvylet-staged-$$.app"
+BACKUP="$APP_DIR/.Auvylet-previous-$$.app"
+ditto "$SOURCE_APP" "$STAGED" || die "Could not stage Auvylet; existing installation is unchanged."
+if [ -e "$EXISTING_APP" ]; then mv "$EXISTING_APP" "$BACKUP" || { rm -rf "$STAGED"; die "Could not move the existing app aside."; }; fi
 if ! mv "$STAGED" "$APP"; then
-  [ ! -e "$BACKUP" ] || mv "$BACKUP" "$APP"
+  [ ! -e "$BACKUP" ] || mv "$BACKUP" "$EXISTING_APP"
   rm -rf "$STAGED"
   die "Install failed; restored the previous app."
 fi
@@ -152,7 +167,7 @@ xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 info "Linking commands into $BIN_DIR"
 for c in flux clip; do
   if [ -e "$BIN_DIR/$c" ] && [ ! -L "$BIN_DIR/$c" ]; then
-    warn "Keeping existing $BIN_DIR/$c. Move it aside to install the FluxBar symlink."
+    warn "Keeping existing $BIN_DIR/$c. Move it aside to install the Auvylet symlink."
   else
     ln -sf "$APP/Contents/MacOS/$c" "$BIN_DIR/$c"
   fi
@@ -177,7 +192,7 @@ VERSION_INSTALLED="$(defaults read "$APP/Contents/Info" CFBundleShortVersionStri
 [ "$LAUNCH" = 1 ] && open "$APP"
 
 echo
-bold "FluxBar $VERSION_INSTALLED installed."
+bold "Auvylet $VERSION_INSTALLED installed."
 echo "  App:       $APP"
 echo "  Commands:  flux, clip  (in $BIN_DIR)"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
@@ -187,7 +202,7 @@ if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
 fi
 echo
 echo "Next steps:"
-echo "  flux open              # open the full Control Center"
+echo "  flux open              # open Auvylet in the notch"
 echo "  flux menubar status    # show/hide/status; hidden apps stay accessible"
 echo "  flux autostart status  # live macOS login-item state"
 echo "  flux clip stats        # clipboard counts and storage"

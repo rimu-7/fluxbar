@@ -27,13 +27,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--check-installation") {
             do {
                 try AppInstallation.checkBundle()
-                print("FluxBar app bundle is complete.")
+                print("Auvylet app bundle is complete.")
                 exit(0)
             } catch {
                 FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
                 exit(1)
             }
         }
+
+        #if DEBUG
+        // Review the development UI alongside an installed copy without recording
+        // the clipboard, registering shortcuts or changing login-item registration.
+        if let index = CommandLine.arguments.firstIndex(of: "--notch-snapshot-dir"), CommandLine.arguments.indices.contains(index + 1) {
+            NSApp.setActivationPolicy(.accessory)
+            NotchController.shared.start()
+            NotchController.shared.capture(to: URL(fileURLWithPath: CommandLine.arguments[index + 1]), terminateAfter: true)
+            return
+        }
+        #endif
 
         // Only one FluxBar at a time (e.g. login item + manual launch).
         if let bundleID = Bundle.main.bundleIdentifier {
@@ -67,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if firstInstalledLaunch { UserDefaults.standard.set(true, forKey: "installation.didShowMenuBar") }
         if ProcessInfo.processInfo.arguments.contains("--preview") || firstInstalledLaunch {
             DispatchQueue.main.async {
-                StatusBarManager.shared.showPopover()
+                NotchController.shared.open(.home, keyboard: true)
                 if let name = ProcessInfo.processInfo.environment["FLUXBAR_PREVIEW_TAB"],
                    let tab = FluxBarTab(rawValue: name) {
                     StatusBarManager.shared.selectedTab = tab
@@ -76,8 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         setupCommands()
-        if CommandLine.arguments.contains("--control-center") || (!ClipBarViewModel.shared.settings.showInMenuBar && !CommandLine.arguments.contains("--login")) {
-            ControlCenterController.shared.show()
+        if CommandLine.arguments.contains("--control-center") {
+            NotchController.shared.open(.home, keyboard: true)
         }
 
         #if DEBUG
@@ -98,20 +109,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Double-clicking FluxBar in Finder / Launchpad while it's running opens the Control Center.
+    /// Finder and Spotlight bring the notch forward even when the speed meter is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        ControlCenterController.shared.show()
+        NotchController.shared.open(.home, keyboard: true)
         return false
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            _ = NotchProgressStore.shared.handle(url: url)
+        }
     }
 
     private func installApplicationMenu() {
         let menu = NSMenu()
         let appItem = NSMenuItem(); menu.addItem(appItem)
         let appMenu = NSMenu(); appItem.submenu = appMenu
-        let show = NSMenuItem(title: "Open Control Center", action: #selector(showControlCenter), keyEquivalent: "0")
+        let show = NSMenuItem(title: "Open Auvylet", action: #selector(openNotch), keyEquivalent: "0")
         show.target = self; appMenu.addItem(show)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit FluxBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Auvylet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: ""); menu.addItem(editItem)
         let edit = NSMenu(title: "Edit"); editItem.submenu = edit
         for (title, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
@@ -124,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = menu
         NSApp.windowsMenu = windowMenu
     }
-    @objc private func showControlCenter() { ControlCenterController.shared.show() }
+    @objc private func openNotch() { NotchController.shared.open(.home, keyboard: true) }
 
     private func setupCommands() {
         let center = DistributedNotificationCenter.default()
@@ -139,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let previous = self.completedRequests[id] { result = previous.message; failed = previous.failed }
                 else {
                     switch action {
-                    case "open", "ui": ControlCenterController.shared.show(); result = "Opened FluxBar Control Center."
+                    case "open", "ui": NotchController.shared.open(.home, keyboard: true); result = "Opened Auvylet in the notch."
                     case "menubar":
                         if value == "show" || value == "hide" {
                             var settings = ClipBarViewModel.shared.settings
@@ -173,8 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if value == "on" { failed = !LaunchAtLoginHelper.isEnabled && LaunchAtLoginHelper.nativeStatus != .requiresApproval }
                         if value == "off" { failed = LaunchAtLoginHelper.isEnabled }
                         if value == "fallback" { failed = !LaunchAtLoginHelper.hasFallback }
-                    case "update": GitHubUpdater.shared.checkForUpdates(userInitiated: true); result = "Checking for updates in FluxBar."
-                    default: result = "Unknown FluxBar command: \(action)"
+                    case "update": GitHubUpdater.shared.checkForUpdates(userInitiated: true); result = "Checking for updates in Auvylet."
+                    default: result = "Unknown Auvylet command: \(action)"
                     }
                     if self.completedRequests.count > 100 { self.completedRequests.removeAll() }
                     self.completedRequests[id] = (result, failed)
@@ -189,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         // Never leave the Mac stuck awake after quit (also covers `flux update` relaunches).
+        NotchController.shared.stop()
         CaffeineManager.shared.releaseAssertion()
         PasteboardService.shared.stopMonitoring()
         NetworkSpeedMonitor.shared.stopMonitoring()

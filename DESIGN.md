@@ -1,6 +1,14 @@
-# FluxBar presentation system
+# Auvylet presentation system
 
-FluxBar is an operation-focused native macOS utility. The app window owns configuration and deep inspection; the menu bar owns overview, quick copying and instant module actions. UI refinements reuse the existing observable models and service actions. Storage, CLI commands, monitoring, launch-at-login and update installation remain outside this layer.
+Auvylet is an operation-focused native macOS utility. The notch owns overview, clipboard and instant module actions; the app window owns advanced configuration and deep inspection. The network meter is the only Auvylet menu bar item. UI refinements reuse the existing observable models and service actions. Storage, CLI commands, monitoring, launch-at-login and update installation remain outside this layer.
+
+## Notch workspace
+
+The primary interaction is a black panel attached to the top center of the notched display, with a top-center fallback on other displays. Compact wings reserve the actual hardware camera width. The resting surface grows to fit a queued notification banner, active progress or a transient volume/brightness HUD. Internet rates and network navigation are excluded from the notch; they belong to the menu bar and separate Control Center. Expanded content sits below the camera strip, with icon navigation, named accessibility labels, an unread badge, Pin and Close controls. Maximum expanded size is 980 × 570 points, constrained to the display. Lower corners are rounded and top shoulders join the screen edge.
+
+Hover opens after 120 ms; leaving closes after 350 ms unless pinned, dragging files or presenting a modal. Escape closes; the configured global shortcut opens Clipboard with keyboard focus. Expansion uses a 280 ms ease-out and respects Reduce Motion. Closing removes the expanded SwiftUI subtree and releases clipboard/thumbnail caches. Native nonactivating NSPanel presentation preserves the user's previous app as the paste target.
+
+Notch content uses white primary text, muted white secondary text and restrained mint/cyan/orange status accents over black and near-black surfaces. The supplied notch reference governs this surface. Existing advanced Control Center pages retain the material system documented below.
 
 ## Navigation
 

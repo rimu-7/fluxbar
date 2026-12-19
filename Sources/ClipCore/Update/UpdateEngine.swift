@@ -126,7 +126,7 @@ public enum UpdateError: LocalizedError, Equatable {
         switch self {
         case .network(let message): return "Couldn't reach GitHub: \(message)"
         case .rateLimited: return "GitHub is limiting requests right now. Try again in an hour."
-        case .noReleases: return "No FluxBar releases were found."
+        case .noReleases: return "No Auvylet releases were found."
         case .badResponse(let code): return "GitHub returned an unexpected response (HTTP \(code))."
         case .missingAsset(let name): return "The latest release has no \(name)."
         case .downloadTooLarge: return "The download is larger than expected, so it was stopped."
@@ -143,8 +143,8 @@ public enum UpdateError: LocalizedError, Equatable {
 
 public enum UpdateEngine {
     public static let repository = "rimu-7/fluxbar"
-    public static let zipAssetName = "FluxBar.zip"
-    public static let checksumAssetName = "FluxBar.zip.sha256"
+    public static let zipAssetName = "Auvylet.zip"
+    public static let checksumAssetName = "Auvylet.zip.sha256"
     public static var releasesPageURL: URL { URL(string: "https://github.com/\(repository)/releases/latest")! }
 
     /// Refuse anything implausibly large (the app zip is ~5 MB).
@@ -158,7 +158,7 @@ public enum UpdateEngine {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        request.setValue("FluxBar/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Auvylet/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
 
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
@@ -195,8 +195,10 @@ public enum UpdateEngine {
         guard !release.draft, !release.prerelease,
               AppVersion.isNewer(release.tagName, than: currentVersion) else { return nil }
         guard let zip = release.asset(named: zipAssetName)
+                ?? release.asset(named: "Auvylet.dmg")
+                ?? release.asset(named: "FluxBar.zip")
                 ?? release.asset(named: "FluxBar-update.zip")
-                ?? release.asset(named: "FluxBar.dmg") else { throw UpdateError.missingAsset("FluxBar.zip or FluxBar.dmg") }
+                ?? release.asset(named: "FluxBar.dmg") else { throw UpdateError.missingAsset("Auvylet.zip or Auvylet.dmg (legacy FluxBar assets are also supported)") }
         return AvailableUpdate(release: release, currentVersion: AppVersion.normalized(currentVersion),
                                zip: zip, checksum: release.asset(named: zip.name + ".sha256"))
     }
@@ -245,13 +247,14 @@ public enum UpdateEngine {
                 try run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, zipURL.path], error: .extractionFailed)
                 defer { try? run("/usr/bin/hdiutil", ["detach", mount.path], error: .extractionFailed) }
                 try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
-                try run("/usr/bin/ditto", [mount.appendingPathComponent("FluxBar.app").path, extractDir.appendingPathComponent("FluxBar.app").path], error: .extractionFailed)
+                let mountedApp = try unpackedApp(in: mount)
+                try run("/usr/bin/ditto", [mountedApp.path, extractDir.appendingPathComponent(mountedApp.lastPathComponent).path], error: .extractionFailed)
             } else {
                 try run("/usr/bin/ditto", ["-x", "-k", zipURL.path, extractDir.path], error: .extractionFailed)
             }
             try? FileManager.default.removeItem(at: zipURL)
 
-            let app = extractDir.appendingPathComponent("FluxBar.app", isDirectory: true)
+            let app = try unpackedApp(in: extractDir)
             do {
                 try validate(app: app, expectedBundleID: expectedBundleID, expectedVersion: update.version)
             } catch {
@@ -265,6 +268,17 @@ public enum UpdateEngine {
             try? FileManager.default.removeItem(at: workDir)
             throw error
         }
+    }
+
+    /// Accept only the current and legacy bundle names; validation still verifies
+    /// bundle identity, version, component set and signature before installation.
+    static func unpackedApp(in directory: URL) throws -> URL {
+        for name in ["Auvylet.app", "FluxBar.app"] {
+            let app = directory.appendingPathComponent(name, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: app.path, isDirectory: &isDirectory), isDirectory.boolValue { return app }
+        }
+        throw UpdateError.invalidApp("Auvylet.app is missing from the download")
     }
 
     /// "e3b0…  FluxBar.zip" → "e3b0…" (lowercase hex), nil if malformed.
@@ -289,7 +303,7 @@ public enum UpdateEngine {
     /// If the running app is signed by a Developer ID team, the update must be signed by the same team.
     static func validate(app: URL, expectedBundleID: String, expectedVersion: String) throws {
         guard let bundle = Bundle(url: app), let info = bundle.infoDictionary else {
-            throw UpdateError.invalidApp("FluxBar.app is missing from the download")
+            throw UpdateError.invalidApp("Auvylet.app is missing from the download")
         }
         guard info["CFBundleIdentifier"] as? String == expectedBundleID else {
             throw UpdateError.invalidApp("unexpected bundle identifier")
@@ -335,7 +349,7 @@ public enum UpdateEngine {
 
     private static func downloadSmall(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("FluxBar/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Auvylet/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         do {
@@ -373,14 +387,14 @@ public enum UpdateEngine {
     /// Explains why the app at `appURL` can't be replaced in place, or nil if it can.
     public static func installBlocker(for appURL: URL?) -> String? {
         guard let appURL else {
-            return "This copy of FluxBar isn't running from an app bundle. Download the latest release instead."
+            return "This copy of Auvylet isn't running from an app bundle. Download the latest release instead."
         }
         let folder = appURL.deletingLastPathComponent()
         if appURL.path.contains("/AppTranslocation/") {
-            return "Move FluxBar to your Applications folder first, then check for updates again."
+            return "Move Auvylet to your Applications folder first, then check for updates again."
         }
         guard FileManager.default.isWritableFile(atPath: folder.path) else {
-            return "FluxBar can't write to \(folder.path). Download the latest DMG, quit FluxBar, and replace the app in Applications using Finder."
+            return "Auvylet can't write to \(folder.path). Download the latest DMG, quit Auvylet, and replace the app in Applications using Finder."
         }
         return nil
     }
@@ -438,7 +452,7 @@ public enum UpdateEngine {
 
     # 4. Old version to the Trash (deleted outright if the Trash isn't usable).
     if [ -e "$BACKUP" ]; then
-      TRASHED="$HOME/.Trash/FluxBar $(date '+%Y-%m-%d %H.%M.%S').app"
+      TRASHED="$HOME/.Trash/Auvylet $(date '+%Y-%m-%d %H.%M.%S').app"
       mv "$BACKUP" "$TRASHED" 2>/dev/null || rm -rf "$BACKUP"
     fi
 
@@ -446,7 +460,7 @@ public enum UpdateEngine {
     for BIN in /usr/local/bin /opt/homebrew/bin "$HOME/.local/bin"; do
       for TOOL in flux clip; do
         LINK="$BIN/$TOOL"
-        if [ -L "$LINK" ] && [[ "$(readlink "$LINK")" == *FluxBar.app/Contents/MacOS/* ]]; then
+        if [ -L "$LINK" ] && { [[ "$(readlink "$LINK")" == *FluxBar.app/Contents/MacOS/* ]] || [[ "$(readlink "$LINK")" == *Auvylet.app/Contents/MacOS/* ]]; }; then
           ln -sf "$DEST/Contents/MacOS/$TOOL" "$LINK" || echo "could not repair $LINK"
         fi
       done
@@ -568,7 +582,7 @@ private final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked
         defer { session.finishTasksAndInvalidate() }
 
         var request = URLRequest(url: url)
-        request.setValue("FluxBar/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Auvylet/\(FluxBarInfo.version)", forHTTPHeaderField: "User-Agent")
         let task = session.downloadTask(with: request)
 
         try await withTaskCancellationHandler {

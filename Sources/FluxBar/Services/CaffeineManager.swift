@@ -57,7 +57,7 @@ public final class CaffeineManager: ObservableObject {
         let result = IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "FluxBar Caffeine is keeping the display awake" as CFString,
+            "Auvylet Caffeine is keeping the display awake" as CFString,
             &newID
         )
 

@@ -114,6 +114,7 @@ public final class ClipBarViewModel: ObservableObject {
             .sink { [weak self] _ in
                 self?.selectedClips = [:]
                 self?.selectedIndex = 0
+                self?.selectionAnchor = nil
                 self?.refreshClips()
             }
     }
@@ -168,7 +169,8 @@ public final class ClipBarViewModel: ObservableObject {
 
     public func click(_ item: ClipListSummary, index: Int, modifiers: NSEvent.ModifierFlags) {
         NSApp.keyWindow?.makeFirstResponder(nil)
-        if modifiers.contains(.shift), let anchor = selectionAnchor {
+        if modifiers.contains(.shift), let anchor = selectionAnchor,
+           clips.indices.contains(anchor), clips.indices.contains(index) {
             var selection = selectedClips
             for clip in clips[min(anchor, index)...max(anchor, index)] { selection[clip.stableId] = clip.byteSize }
             selectedClips = selection
@@ -219,6 +221,7 @@ public final class ClipBarViewModel: ObservableObject {
         generation += 1
         clips = []
         selectedClips = [:]
+        selectionAnchor = nil
         selectionMode = false
         ThumbnailCache.shared.clear()
     }

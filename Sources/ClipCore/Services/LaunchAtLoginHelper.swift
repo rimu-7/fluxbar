@@ -58,7 +58,7 @@ public enum LaunchAtLoginHelper {
             if nativeStatus == .requiresApproval { try SMAppService.mainApp.unregister() }
         }
         guard let executable = Bundle.main.executableURL, FileManager.default.isExecutableFile(atPath: executable.path) else {
-            throw DatabaseError(message: "The FluxBar executable could not be found.")
+            throw DatabaseError(message: "The Auvylet executable could not be found.")
         }
         let program = executable.resolvingSymlinksInPath().path
         let plist: [String: Any] = ["Label": launchAgentLabel, "ProgramArguments": [program, "--login"], "RunAtLoad": true, "KeepAlive": false, "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua"]

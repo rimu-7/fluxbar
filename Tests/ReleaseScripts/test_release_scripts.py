@@ -9,7 +9,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ["FluxBar.zip", "FluxBar.zip.sha256", "FluxBar.dmg", "FluxBar.dmg.sha256"]
+ASSETS = ["Auvylet.zip", "Auvylet.zip.sha256", "Auvylet.dmg", "Auvylet.dmg.sha256",
+          "FluxBar.zip", "FluxBar.zip.sha256", "FluxBar.dmg", "FluxBar.dmg.sha256"]
 GH_STUB = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -23,7 +24,8 @@ if args[:2] == ["release", "view"]:
         if existing == "new": sys.exit(1)
         print("true" if existing == "draft" else "false")
     elif field == "assets":
-        names = ["FluxBar.zip", "FluxBar.zip.sha256", "FluxBar.dmg", "FluxBar.dmg.sha256"]
+        names = ["Auvylet.zip", "Auvylet.zip.sha256", "Auvylet.dmg", "Auvylet.dmg.sha256",
+                 "FluxBar.zip", "FluxBar.zip.sha256", "FluxBar.dmg", "FluxBar.dmg.sha256"]
         print("\n".join(name for name in names if name != os.environ.get("GH_MOCK_MISSING")))
 elif args[:2] == ["release", "upload"] and os.environ.get("GH_MOCK_UPLOAD_FAIL"):
     sys.exit(1)
@@ -46,13 +48,13 @@ class ReleaseScriptsTests(unittest.TestCase):
         gh.chmod(0o755)
         self.log = self.root / "gh.jsonl"
         self.environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"], GH_MOCK_LOG=str(self.log))
-        self.version = "1.3.0"
+        self.version = "2.0.0"
         self.set_version(self.version)
 
     def set_version(self, version):
         self.version = version
         (self.root / "Sources/ClipCore/FluxBarInfo.swift").write_text(f'public static let version = "{version}"\n')
-        (self.root / f"docs/releases/v{version}.md").write_text(f"# FluxBar {version}\n\nRelease notes.\n")
+        (self.root / f"docs/releases/v{version}.md").write_text(f"# Auvylet {version}\n\nRelease notes.\n")
 
     def run_publish(self, tag=None):
         return subprocess.run(["bash", str(self.root / "scripts/publish-release.sh"), tag or "v" + self.version],
@@ -64,7 +66,7 @@ class ReleaseScriptsTests(unittest.TestCase):
     def published(self):
         return any(call[:2] == ["release", "edit"] and "--draft=false" in call for call in self.calls())
 
-    def test_new_release_stays_draft_until_all_four_assets_are_uploaded(self):
+    def test_new_release_stays_draft_until_all_eight_assets_are_uploaded(self):
         result = self.run_publish()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
@@ -72,10 +74,16 @@ class ReleaseScriptsTests(unittest.TestCase):
         self.assertIn("--draft", create)
         self.assertIn("--verify-tag", create)
         self.assertIn("--notes-file", create)
+        self.assertEqual(create[create.index("--title") + 1], "Auvylet 2.0.0")
         upload = next(call for call in calls if call[:2] == ["release", "upload"])
         for name in ASSETS:
             self.assertIn(str(self.root / "dist" / name), upload)
-        self.assertEqual(calls[-1][:3], ["release", "edit", "v1.3.0"])
+        self.assertEqual({Path(arg).name for arg in upload if arg.startswith(str(self.root / "dist"))}, set(ASSETS))
+        asset_listing = next(index for index, call in enumerate(calls) if call[:2] == ["release", "view"] and "assets" in call)
+        publish_index = next(index for index, call in enumerate(calls) if "--draft=false" in call)
+        self.assertLess(calls.index(upload), asset_listing)
+        self.assertLess(asset_listing, publish_index)
+        self.assertEqual(calls[-1][:3], ["release", "edit", "v2.0.0"])
         self.assertIn("--draft=false", calls[-1])
         self.assertIn("--latest", calls[-1])
 
@@ -84,10 +92,27 @@ class ReleaseScriptsTests(unittest.TestCase):
         self.assertNotEqual(self.run_publish().returncode, 0)
         self.assertFalse(self.published())
 
-    def test_missing_uploaded_checksum_never_publishes(self):
-        self.environment["GH_MOCK_MISSING"] = "FluxBar.dmg.sha256"
-        self.assertNotEqual(self.run_publish().returncode, 0)
-        self.assertFalse(self.published())
+    def test_missing_any_uploaded_asset_never_publishes(self):
+        for asset in ASSETS:
+            with self.subTest(asset=asset):
+                self.log.unlink(missing_ok=True)
+                self.environment["GH_MOCK_MISSING"] = asset
+                self.assertNotEqual(self.run_publish().returncode, 0)
+                self.assertFalse(self.published())
+
+    def test_missing_local_asset_is_rejected_before_github_calls(self):
+        for asset in ASSETS:
+            with self.subTest(asset=asset):
+                path = self.root / "dist" / asset
+                path.unlink()
+                self.assertNotEqual(self.run_publish().returncode, 0)
+                self.assertEqual(self.calls(), [])
+                path.write_text("test fixture")
+
+    def test_legacy_fluxbar_release_notes_remain_accepted(self):
+        (self.root / "docs/releases/v2.0.0.md").write_text("# FluxBar 2.0.0\n\nLegacy release notes.\n")
+        self.assertEqual(self.run_publish().returncode, 0)
+        self.assertTrue(self.published())
 
     def test_published_release_is_immutable_on_retry(self):
         self.environment["GH_MOCK_EXISTING"] = "published"
@@ -101,7 +126,7 @@ class ReleaseScriptsTests(unittest.TestCase):
         self.assertTrue(self.published())
 
     def test_prerelease_does_not_replace_latest_stable(self):
-        self.set_version("1.3.0-beta.1")
+        self.set_version("2.0.0-beta.1")
         self.assertEqual(self.run_publish().returncode, 0)
         create = next(call for call in self.calls() if call[:2] == ["release", "create"])
         self.assertIn("--prerelease", create)
@@ -112,7 +137,7 @@ class ReleaseScriptsTests(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_missing_notes_are_rejected_before_github_calls(self):
-        (self.root / "docs/releases/v1.3.0.md").unlink()
+        (self.root / "docs/releases/v2.0.0.md").unlink()
         self.assertNotEqual(self.run_publish().returncode, 0)
         self.assertEqual(self.calls(), [])
 
@@ -122,16 +147,16 @@ class DiskImageVerificationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="fluxbar-dmg-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for directory in ["scripts", "bin", "image/FluxBar.app/Contents/MacOS"]:
+        for directory in ["scripts", "bin", "image/Auvylet.app/Contents/MacOS"]:
             (self.root / directory).mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "scripts/verify-dmg.sh", self.root / "scripts/verify-dmg.sh")
         self.log = self.root / "verified-app.txt"
         (self.root / "scripts/verify-app.sh").write_text('printf "%s\\n" "$1" > "$DMG_MOCK_LOG"\n')
-        (self.root / "image/Install FluxBar.txt").write_text("Drag FluxBar to Applications.\n")
+        (self.root / "image/Install Auvylet.txt").write_text("Drag Auvylet to Applications.\n")
         (self.root / "image/Applications").symlink_to("/Applications")
-        (self.root / "image/FluxBar.app/Contents/MacOS/FluxBar").write_text("current release")
-        self.expected = self.root / "Expected App/FluxBar.app"
-        shutil.copytree(self.root / "image/FluxBar.app", self.expected)
+        (self.root / "image/Auvylet.app/Contents/MacOS/FluxBar").write_text("current release")
+        self.expected = self.root / "Expected App/Auvylet.app"
+        shutil.copytree(self.root / "image/Auvylet.app", self.expected)
         stub = '''#!/usr/bin/env python3
 import os, shutil, sys
 from pathlib import Path
@@ -156,10 +181,22 @@ elif args[0] == "attach":
     def test_matching_installer_is_copied_to_a_path_with_spaces_and_verified(self):
         result = self.run_verification()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Applications With Spaces/FluxBar.app", self.log.read_text())
+        self.assertIn("Applications With Spaces/Auvylet.app", self.log.read_text())
+
+    def test_legacy_bundle_root_is_accepted_and_installed_as_auvylet(self):
+        (self.root / "image/Auvylet.app").rename(self.root / "image/FluxBar.app")
+        result = self.run_verification()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Applications With Spaces/Auvylet.app", self.log.read_text())
+
+    def test_missing_bundle_is_rejected_before_verification(self):
+        shutil.rmtree(self.root / "image/Auvylet.app")
+        result = self.run_verification()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.log.exists())
 
     def test_stale_installer_is_rejected_before_its_app_is_run(self):
-        (self.root / "image/FluxBar.app/Contents/MacOS/FluxBar").write_text("previous release")
+        (self.root / "image/Auvylet.app/Contents/MacOS/FluxBar").write_text("previous release")
         result = self.run_verification()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("differ", result.stdout)

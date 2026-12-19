@@ -9,7 +9,7 @@ enum AppInstallation {
               bundle.object(forInfoDictionaryKey: "LSUIElement") as? Bool == true else {
             throw CheckError.invalidBundle
         }
-        for name in ["FluxBar", "flux", "clip", "com.fluxbar.powerd"] {
+        for name in ["FluxBar", "flux", "clip", "com.fluxbar.powerd", "auvylet-browser-host"] {
             let url = bundle.bundleURL.appendingPathComponent("Contents/MacOS/\(name)")
             guard FileManager.default.isExecutableFile(atPath: url.path) else {
                 throw CheckError.missingComponent(name)
@@ -18,6 +18,9 @@ enum AppInstallation {
         guard let resources = bundle.resourceURL,
               FileManager.default.fileExists(atPath: resources.appendingPathComponent("GRDB_GRDB.bundle").path) else {
             throw CheckError.missingComponent("database resources")
+        }
+        guard FileManager.default.fileExists(atPath: resources.appendingPathComponent("BrowserMedia/firefox/manifest.json").path) else {
+            throw CheckError.missingComponent("Firefox media connection")
         }
     }
 
@@ -30,8 +33,8 @@ enum AppInstallation {
         let onReadOnlyVolume = path.hasPrefix("/Volumes/") && volume?.volumeIsReadOnly == true
         guard onReadOnlyVolume || path.contains("/AppTranslocation/") else { return false }
         let alert = NSAlert()
-        alert.messageText = "Move FluxBar to Applications"
-        alert.informativeText = "Drag FluxBar from the disk image into Applications, eject the disk image, then open FluxBar from Applications. Battery setup and updates are available inside the app."
+        alert.messageText = "Move Auvylet to Applications"
+        alert.informativeText = "Drag Auvylet from the disk image into Applications, eject the disk image, then open Auvylet from Applications. Battery setup and updates are available inside the app."
         alert.addButton(withTitle: "Open Applications")
         alert.addButton(withTitle: "Quit")
         if alert.runModal() == .alertFirstButtonReturn {
@@ -47,8 +50,8 @@ enum AppInstallation {
 
         var errorDescription: String? {
             switch self {
-            case .invalidBundle: return "FluxBar’s app bundle is invalid. Download a fresh DMG from Releases."
-            case .missingComponent(let name): return "FluxBar is missing \(name). Replace it with a fresh copy from the DMG."
+            case .invalidBundle: return "Auvylet’s app bundle is invalid. Download a fresh DMG from Releases."
+            case .missingComponent(let name): return "Auvylet is missing \(name). Replace it with a fresh copy from the DMG."
             }
         }
     }

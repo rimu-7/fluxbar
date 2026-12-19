@@ -38,7 +38,7 @@ enum ControlSection: String, CaseIterable, Identifiable {
         case .caffeine: return "Keep your Mac awake, on your terms."
         case .network: return "Your connection, in real time."
         case .modules: return "Choose what runs and how your history is kept."
-        case .system: return "Make FluxBar feel at home on your Mac."
+        case .system: return "Make Auvylet feel at home on your Mac."
         }
     }
 }
@@ -85,7 +85,7 @@ struct ControlCenterView: View {
             HStack(spacing: 10) {
                 FluxIconBadge(symbol: "square.stack.3d.up.fill", tint: FluxPalette.crystal, size: 36)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("FluxBar").font(.system(size: 18, weight: .semibold, design: .rounded))
+                    Text("Auvylet").font(.system(size: 18, weight: .semibold, design: .rounded))
                     Text("CONTROL CENTER").font(.system(size: 8.5, weight: .medium)).tracking(1.3).foregroundStyle(.secondary)
                 }
             }.padding(.horizontal, 18).padding(.top, 23).padding(.bottom, 28)

@@ -84,8 +84,12 @@ jobs:
         run: bash scripts/verify-release.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: FluxBar-${{ github.sha }}
+          name: Auvylet-${{ github.sha }}
           path: |
+            dist/Auvylet.zip
+            dist/Auvylet.zip.sha256
+            dist/Auvylet.dmg
+            dist/Auvylet.dmg.sha256
             dist/FluxBar.zip
             dist/FluxBar.zip.sha256
             dist/FluxBar.dmg
@@ -110,3 +114,5 @@ jobs:
         run: bash scripts/check-release.sh
       - name: Test release publishing safeguards
         run: python3 Tests/ReleaseScripts/test_release_scripts.py -v
+      - name: Test Firefox media connection
+        run: node --test Tests/BrowserAddonTests/browser-media.test.cjs

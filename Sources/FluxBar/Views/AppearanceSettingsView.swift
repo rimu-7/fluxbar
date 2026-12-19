@@ -78,7 +78,7 @@ struct SystemSettingsView: View {
                 shortcuts
                 cli
                 FluxUpdateCard()
-                HStack { Text("FluxBar \(GitHubUpdater.shared.currentVersion)").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Quit FluxBar") { NSApp.terminate(nil) }.buttonStyle(FluxActionStyle()) }
+                HStack { Text("Auvylet \(GitHubUpdater.shared.currentVersion)").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Quit Auvylet") { NSApp.terminate(nil) }.buttonStyle(FluxActionStyle()) }
             }.padding(.horizontal, 26).padding(.bottom, 26)
         }
         .onAppear(perform: refreshLogin)
@@ -86,34 +86,19 @@ struct SystemSettingsView: View {
     }
     private var visibility: some View {
         FluxPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                FluxCardHeader(title: "A place in your menu bar", subtitle: "Choose what stays in view. All controls remain in the app.", symbol: "menubar.rectangle", tint: FluxPalette.crystal)
-                FluxSettingsRow("Show FluxBar in the menu bar", subtitle: "Reopen the app, use flux open, or press your shortcut at any time.") {
-                    Toggle("Menu bar visibility", isOn: fluxSetting(\.showInMenuBar)).labelsHidden().toggleStyle(.switch)
+            VStack(alignment: .leading, spacing: 16) {
+                FluxCardHeader(title: "The notch is your workspace", subtitle: "Hover at the top center of your screen to open Auvylet.", symbol: "macbook", tint: FluxPalette.crystal)
+                FluxSettingsRow("Show internet speed in the menu bar", subtitle: "Clipboard, battery and Keep Awake are always available in the notch.") {
+                    Toggle("Menu bar internet speed", isOn: Binding(get: { clips.settings.showInMenuBar && clips.settings.showNetworkModule }, set: { enabled in
+                        var settings = clips.settings; settings.showInMenuBar = enabled; settings.showNetworkModule = enabled; clips.updateSettings(settings)
+                    })).labelsHidden().toggleStyle(.switch)
                 }
-                FluxSettingsRow("Show in Dock while the app window is open") { Toggle("Dock icon", isOn: fluxSetting(\.showDockWhenOpen)).labelsHidden().toggleStyle(.switch) }
-                Divider().opacity(0.4)
-                HStack(spacing: 24) {
-                    iconToggle("Clipboard", symbol: "doc.on.clipboard", tint: FluxPalette.clipboard, value: fluxSetting(\.showClipboardModule))
-                    iconToggle("Network", symbol: "network", tint: FluxPalette.network, value: fluxSetting(\.showNetworkModule))
+                FluxSettingsRow("Show in Dock while the app window is open") {
+                    Toggle("Dock icon", isOn: fluxSetting(\.showDockWhenOpen)).labelsHidden().toggleStyle(.switch)
                 }
-                HStack(spacing: 24) {
-                    iconToggle("Battery", symbol: "battery.75", tint: FluxPalette.battery, value: fluxSetting(\.showBatteryModule))
-                    iconToggle("Caffeine", symbol: "cup.and.saucer", tint: FluxPalette.caffeine, value: fluxSetting(\.showCaffeineModule))
-                }
-                Text("Caffeine appears in orange only while Keep Awake is on. Turning an icon off here keeps its module available in the app.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Divider().opacity(0.4)
-                Text("Icon order").font(.caption).foregroundStyle(.secondary)
-                ForEach(orderedModules, id: \.self) { name in
-                    HStack {
-                        Text(name).font(.callout)
-                        Spacer()
-                        Button { move(name, by: -1) } label: { Image(systemName: "chevron.up") }.help("Move \(name) earlier")
-                            .disabled(orderedModules.first == name)
-                        Button { move(name, by: 1) } label: { Image(systemName: "chevron.down") }.help("Move \(name) later")
-                            .disabled(orderedModules.last == name)
-                    }.buttonStyle(.borderless).padding(.vertical, 3)
+                HStack {
+                    Button("Open notch") { NotchController.shared.open(.home, keyboard: true) }.buttonStyle(FluxActionStyle(prominent: true))
+                    Text("Pin the notch to keep it open. Press Esc to close.").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -122,7 +107,7 @@ struct SystemSettingsView: View {
         FluxPanel(tint: FluxPalette.battery) {
             VStack(alignment: .leading, spacing: 12) {
                 FluxCardHeader(title: "Ready when you sign in", subtitle: "Launch at Login", symbol: "power.circle.fill", tint: FluxPalette.battery)
-                FluxSettingsRow("Start FluxBar automatically") {
+                FluxSettingsRow("Start Auvylet automatically") {
                     Toggle("Launch at Login", isOn: Binding(get: { loginEnabled }, set: { value in loginStatus = LaunchAtLoginHelper.setEnabled(value); loginEnabled = LaunchAtLoginHelper.isEnabled })).labelsHidden().toggleStyle(.switch).tint(FluxPalette.battery)
                 }
                 Label(loginStatus, systemImage: loginEnabled ? "checkmark.circle.fill" : "info.circle").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -139,7 +124,7 @@ struct SystemSettingsView: View {
         FluxPanel(tint: FluxPalette.clipboard) {
             VStack(alignment: .leading, spacing: 12) {
                 FluxCardHeader(title: "A shortcut to everything", subtitle: "Keyboard & clipboard access", symbol: "keyboard", tint: FluxPalette.clipboard)
-                FluxSettingsRow("Open Control Center") {
+                FluxSettingsRow("Open clipboard in the notch") {
                     HStack {
                         ShortcutRecorder(keyCode: clips.settings.shortcutKeyCode, modifiers: clips.settings.shortcutModifiers) { code, flags in
                             var settings = clips.settings; settings.shortcutKeyCode = code; settings.shortcutModifiers = flags
@@ -160,7 +145,7 @@ struct SystemSettingsView: View {
     private var cli: some View {
         FluxPanel(tint: FluxPalette.code) {
             VStack(alignment: .leading, spacing: 13) {
-                FluxCardHeader(title: "FluxBar, from your terminal", subtitle: "Command line", symbol: "terminal.fill", tint: FluxPalette.code)
+                FluxCardHeader(title: "Auvylet, from your terminal", subtitle: "Command line", symbol: "terminal.fill", tint: FluxPalette.code)
                 Text(CLIInstaller.status).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
                 Button("Install / repair flux link") { do { message = try CLIInstaller.install() } catch { message = error.localizedDescription } }.buttonStyle(FluxActionStyle(tint: FluxPalette.code))
                 if let message { Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }

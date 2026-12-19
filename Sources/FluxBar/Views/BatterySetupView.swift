@@ -80,11 +80,11 @@ struct BatterySetupView: View {
             return "macOS manages your charge limit directly. Choose a limit in the Battery tab."
         }
         if batteryVM.helperNeedsUpdate {
-            return "Finish updating the battery controls included with this version of FluxBar. macOS will ask for administrator approval."
+            return "Finish updating the battery controls included with this version of Auvylet. macOS will ask for administrator approval."
         }
         if batteryVM.isHelperInstalled {
             return "Battery controls are installed for background charging control. Use Repair if charging does not follow your limit."
         }
-        return "Set up battery controls included with FluxBar. macOS will ask for administrator approval, then your limit can work even when the app is closed."
+        return "Set up battery controls included with Auvylet. macOS will ask for administrator approval, then your limit can work even when the app is closed."
     }
 }

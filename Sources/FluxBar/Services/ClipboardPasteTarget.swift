@@ -21,7 +21,7 @@ final class ClipboardPasteTarget {
         if let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier { target = app }
     }
     func paste() -> String? {
-        guard AXIsProcessTrusted() else { return "Clip copied. To paste with Return, allow FluxBar in System Settings → Privacy & Security → Accessibility." }
+        guard AXIsProcessTrusted() else { return "Clip copied. To paste with Return, allow Auvylet in System Settings → Privacy & Security → Accessibility." }
         guard let target, !target.isTerminated else { return "Clip copied. Open a destination app before using Return to paste." }
         StatusBarManager.shared.closePopover()
         target.activate(options: [.activateIgnoringOtherApps])

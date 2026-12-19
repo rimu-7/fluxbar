@@ -41,10 +41,10 @@ struct UpdateAlertView: View {
     private var title: String {
         switch updater.state {
         case .idle, .checking: return "Checking for Updates…"
-        case .upToDate: return "FluxBar is up to date"
+        case .upToDate: return "Auvylet is up to date"
         case .available(let update), .downloading(let update, _):
-            return "FluxBar \(update.version) is available"
-        case .readyToInstall(let update, _): return "FluxBar \(update.version) is ready to install"
+            return "Auvylet \(update.version) is available"
+        case .readyToInstall(let update, _): return "Auvylet \(update.version) is ready to install"
         case .installing: return "Installing…"
         case .error: return "Update failed"
         }
@@ -56,8 +56,8 @@ struct UpdateAlertView: View {
         case .upToDate: return "You have the latest version, \(updater.currentVersion)."
         case .available(let update), .downloading(let update, _):
             return "You have \(update.currentVersion). Your clipboard history and settings are kept."
-        case .readyToInstall: return "FluxBar will quit, update and reopen. This takes a few seconds."
-        case .installing: return "FluxBar will reopen in a moment."
+        case .readyToInstall: return "Auvylet will quit, update and reopen. This takes a few seconds."
+        case .installing: return "Auvylet will reopen in a moment."
         case .error(let message): return message
         }
     }

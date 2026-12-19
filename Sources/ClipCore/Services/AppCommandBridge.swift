@@ -19,7 +19,7 @@ public enum AppCommandBridge {
         defer { center.removeObserver(observer) }
         let appURL = UpdateEngine.installedAppURL() ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: FluxBarInfo.bundleIdentifier)
         if NSRunningApplication.runningApplications(withBundleIdentifier: FluxBarInfo.bundleIdentifier).isEmpty {
-            guard let appURL else { throw DatabaseError(message: "FluxBar.app was not found. Start the development app or install FluxBar first.") }
+            guard let appURL else { throw DatabaseError(message: "Auvylet.app was not found. Start the development app or install Auvylet first.") }
             let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = false
             NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { _, _ in }
         }
@@ -32,7 +32,7 @@ public enum AppCommandBridge {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        guard let result else { throw DatabaseError(message: "FluxBar did not respond. Open FluxBar.app and try again.") }
+        guard let result else { throw DatabaseError(message: "Auvylet did not respond. Open Auvylet.app and try again.") }
         if failed { throw DatabaseError(message: result) }
         return result
     }

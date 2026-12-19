@@ -2,13 +2,13 @@
 # Check the distributed bundle, without installing helpers or changing user settings.
 set -euo pipefail
 
-APP="${1:?Usage: verify-app.sh /path/to/FluxBar.app}"
+APP="${1:?Usage: verify-app.sh /path/to/Auvylet.app}"
 codesign --verify --deep --strict "$APP"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" = com.fluxbar.FluxBar
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$APP/Contents/Info.plist")" = true
 test -s "$APP/Contents/Resources/AppIcon.icns"
 test -d "$APP/Contents/Resources/GRDB_GRDB.bundle"
-for binary in FluxBar flux clip com.fluxbar.powerd; do
+for binary in FluxBar flux clip com.fluxbar.powerd auvylet-browser-host; do
   test -x "$APP/Contents/MacOS/$binary"
   # A developer-machine library path would make a copied DMG fail on another Mac.
   # Inspect both slices and keep only indented dependency records. Newer otool

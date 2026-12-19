@@ -12,13 +12,17 @@ let package = Package(
         .library(name: "PowerCore", targets: ["PowerCore"]),
         .executable(name: "FluxBar", targets: ["FluxBar"]),
         .executable(name: "flux", targets: ["flux"]),
-        .executable(name: "clip", targets: ["clip"])
+        .executable(name: "clip", targets: ["clip"]),
+        .executable(name: "auvylet-browser-host", targets: ["BrowserMediaHost"])
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "6.29.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.5.0")
     ],
     targets: [
+        .target(name: "BrowserMediaProtocol", path: "Sources/BrowserMediaProtocol"),
+        .executableTarget(name: "BrowserMediaHost", dependencies: ["BrowserMediaProtocol"], path: "Sources/BrowserMediaHost"),
+        .testTarget(name: "BrowserMediaProtocolTests", dependencies: ["BrowserMediaProtocol"], path: "Tests/BrowserMediaProtocolTests"),
         .target(
             name: "ClipCore",
             dependencies: [

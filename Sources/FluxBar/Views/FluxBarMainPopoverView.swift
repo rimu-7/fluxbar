@@ -62,7 +62,7 @@ public struct FluxBarMainPopoverView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: "square.stack.3d.up.fill").foregroundStyle(FluxPalette.crystal).symbolRenderingMode(.hierarchical)
-            Text("FluxBar").font(.system(size: 14, weight: .semibold, design: .rounded))
+            Text("Auvylet").font(.system(size: 14, weight: .semibold, design: .rounded))
             Spacer(minLength: 0)
             if case .available = updater.state {
                 Button { ControlCenterController.shared.show(section: .system) } label: { Image(systemName: "arrow.down.circle.fill").foregroundStyle(FluxPalette.crystal) }.buttonStyle(.plain).help("Update available")

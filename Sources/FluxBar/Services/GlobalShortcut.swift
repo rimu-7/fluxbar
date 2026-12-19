@@ -12,14 +12,20 @@ final class GlobalShortcut {
     private init() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            Task { @MainActor in ControlCenterController.shared.show() }
+            Task { @MainActor in
+                if NotchController.shared.isVisible && NotchController.shared.selectedTab == .clipboard {
+                    NotchController.shared.close()
+                } else {
+                    NotchController.shared.open(.clipboard, keyboard: true)
+                }
+            }
             return noErr
         }, 1, &spec, nil, &handler)
     }
     func configure(_ settings: AppSettings) -> String? {
         let key = (settings.shortcutKeyCode, settings.shortcutModifiers)
         if let registered, registered == key { return nil }
-        guard handler != nil else { return "The global shortcut handler could not start. Restart FluxBar and try again." }
+        guard handler != nil else { return "The global shortcut handler could not start. Restart Auvylet and try again." }
         guard key.0 >= 0 else {
             if let hotKey { UnregisterEventHotKey(hotKey) }
             hotKey = nil; registered = nil
@@ -45,7 +51,11 @@ struct ShortcutRecorder: NSViewRepresentable {
     }
     func updateNSView(_ button: RecorderButton, context: Context) {
         button.onChange = onChange
-        if !button.recording { button.title = Self.title(keyCode, modifiers) }
+        if !button.recording {
+            let label = Self.title(keyCode, modifiers)
+            button.idleTitle = label
+            button.title = label
+        }
     }
     static func title(_ code: Int, _ flags: Int) -> String {
         guard code >= 0 else { return "Record shortcut…" }
@@ -72,12 +82,13 @@ struct ShortcutRecorder: NSViewRepresentable {
     }
     final class RecorderButton: NSButton {
         var recording = false
+        var idleTitle = "Record shortcut…"
         var onChange: ((Int, Int) -> Void)?
         override var acceptsFirstResponder: Bool { true }
         @objc func begin() { recording = true; title = "Press shortcut… (Esc cancels)"; window?.makeFirstResponder(self) }
         override func keyDown(with event: NSEvent) {
             guard recording else { super.keyDown(with: event); return }
-            if event.keyCode == 53 { recording = false; title = "Record shortcut…"; return }
+            if event.keyCode == 53 { recording = false; title = idleTitle; return }
             guard !event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { NSSound.beep(); return }
             var flags = 0
             if event.modifierFlags.contains(.command) { flags |= cmdKey }

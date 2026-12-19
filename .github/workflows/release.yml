@@ -99,8 +99,12 @@ jobs:
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: FluxBar-release-${{ github.run_id }}-${{ github.run_attempt }}
+          name: Auvylet-release-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            dist/Auvylet.zip
+            dist/Auvylet.zip.sha256
+            dist/Auvylet.dmg
+            dist/Auvylet.dmg.sha256
             dist/FluxBar.zip
             dist/FluxBar.zip.sha256
             dist/FluxBar.dmg

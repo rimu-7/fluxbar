@@ -4,37 +4,15 @@ import ClipCore
 @testable import FluxBar
 
 struct MenuBarPresentationTests {
-    @Test func iconPreferencesRemainIndependentFromModuleEnablement() {
+    @Test func onlyNetworkRemainsInTheMenuBar() {
         var settings = AppSettings.default
-        settings.isClipboardEnabled = false
         settings.isSpeedMeterEnabled = false
-        settings.isBatteryLimiterEnabled = false
-        for tab in [FluxBarTab.clipboard, .speedMeter, .battery] {
-            #expect(MenuBarPresentation.isVisible(tab, settings: settings, caffeineActive: false))
-        }
-        settings.showClipboardModule = false
-        settings.showBatteryModule = false
-        settings.showNetworkModule = false
-        for tab in [FluxBarTab.clipboard, .speedMeter, .battery] {
+        #expect(MenuBarPresentation.isVisible(.speedMeter, settings: settings, caffeineActive: false))
+        for tab in [FluxBarTab.clipboard, .battery, .caffeine] {
             #expect(!MenuBarPresentation.isVisible(tab, settings: settings, caffeineActive: true))
         }
-    }
-
-    @Test func caffeineRequiresAnActiveSessionAndBothVisibilityPreferences() {
-        for active in [true, false] {
-            for enabled in [true, false] {
-                for icon in [true, false] {
-                    for menuBar in [true, false] {
-                        var settings = AppSettings.default
-                        settings.isCaffeineEnabled = enabled
-                        settings.showCaffeineModule = icon
-                        settings.showInMenuBar = menuBar
-                        #expect(MenuBarPresentation.isVisible(.caffeine, settings: settings, caffeineActive: active)
-                            == (active && enabled && icon && menuBar))
-                    }
-                }
-            }
-        }
+        settings.showNetworkModule = false
+        #expect(!MenuBarPresentation.isVisible(.speedMeter, settings: settings, caffeineActive: true))
     }
 
     @Test func hidingTheMenuBarHidesEveryIcon() {
